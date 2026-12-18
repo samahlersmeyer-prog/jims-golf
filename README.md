@@ -12,7 +12,7 @@ Static files: no server, no account, works with no signal. Rounds stay on the ph
 - `js/sg.js`: strokes gained math, sources named at the top. A hole's total always equals expected strokes from the tee minus score.
 - `js/store.js`: saves every tap to localStorage; backup and restore (re-checks every field, since it comes from a file).
 - `js/app.js`: screens in `V`, taps in `ACT`, hash routes so Android's back button works.
-- A hole is `{y?, s:[{l, d, e?, p?}], pt?, so?}`. Each `s` entry is where a shot finished: `l` F/R/B/T/G/H (or `tee` after OB), `d` yards left (feet on the green), `e` the app's guess, `p` penalty. `pt` is putts, `so` is score only.
+- A hole is `{y?, s:[{l, d, e?, p?}], pt?, so?}`. Each `s` entry is where a shot finished: `l` F/R/B/T/G/H (or `tee` after OB), `d` yards left (feet on the green), `e` the app's guess, `p` penalty. `pt` is putts, `so` is score only. `pen` is a penalty being entered (2 = unplayable).
 - "Around the green" is 50 yards or less to the middle of the green, about 30 from its edge.
 
 ## Left out of version 1

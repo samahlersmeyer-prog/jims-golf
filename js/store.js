@@ -31,7 +31,7 @@
       };
       const played = h => {
         const o = { s: arr(h?.s).filter(x => ['tee', 'F', 'R', 'B', 'T', 'G', 'H'].includes(x?.l)).slice(0, 30).map(x => ({ l: x.l, d: num(x.d, 0, 800, 0), ...(x.e ? { e: 1 } : {}), ...(x.p ? { p: num(x.p, 1, 3, 1) } : {}) })) };
-        if (h?.pt) o.pt = num(h.pt, 1, 12, 2); if (h?.so) o.so = num(h.so, 1, 20, 5); if (h?.y) o.y = num(h.y, 30, 800, undefined); if (h?.pen) o.pen = 1;
+        if (h?.pt) o.pt = num(h.pt, 1, 12, 2); if (h?.so) o.so = num(h.so, 1, 20, 5); if (h?.y) o.y = num(h.y, 30, 800, undefined); if (h?.pen) o.pen = h.pen === 2 && o.s.length ? 2 : 1;
         return o;
       };
       const round = r => ({ id: str(r?.id), at: num(r?.at, 0, 1e14, Date.now()), f: num(r?.f, 0, 1e14, undefined), course: course(r?.course), i: num(r?.i, 0, 17, 0), holes: Array.from({ length: 18 }, (_, i) => played(arr(r?.holes)[i])) });

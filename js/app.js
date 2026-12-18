@@ -37,6 +37,7 @@
     const h = H();
     if (ui.edit !== null) return relabel(l);
     const from = pos(h, h.s.length); mark(); buzz(12);
+    if (h.pen === 2) { const p = SG.last(h); p.l = l; p.p = (p.p || 0) + 1; delete h.pen; return saveHole(); } // unplayable: the last shot ends at the drop
     if (l === 'same') h.s.push({ l: from.l, d: from.d, ...(from.e ? { e: 1 } : {}), p: 1 });
     else h.s.push(l === 'H' ? { l, d: 0 } : { l, d: guess(from, l), e: 1, ...(h.pen ? { p: 1 } : {}) });
     delete h.pen; saveHole();
@@ -59,7 +60,7 @@
   }
   const step = dir => { const p = pos(H(), ui.edit ?? H().s.length), s = p.l === 'G' ? (p.d >= 20 ? 5 : 1) : p.d > 50 ? 5 : 1; buzz(8); setDist(p.d + dir * s); };
   // Slider is finer near the hole, where a few yards matter most
-  const span = p => p.l === 'G' ? 80 : Math.max(60, SG.teeYds(H(), C()));
+  const span = p => p.l === 'G' ? 80 : C().yds + (p.l === 'tee' ? 60 : 0); // from the card, never from the number being dragged
   const toSlider = (d, m) => Math.round(1000 * Math.pow(Math.min(1, (d - 1) / (m - 1)), 1 / 1.6));
   const fromSlider = (v, m) => { const d = 1 + (m - 1) * Math.pow(v / 1000, 1.6); return d > 120 ? Math.round(d / 5) * 5 : Math.round(d); };
 
@@ -82,7 +83,8 @@
   function whenFixed(f) {
     if (!DB.set.gps) { DB.set.gps = 1; DB.save('set'); }
     gpsOn(); if (fresh()) return f();
-    const at = A().i + ':' + H().s.length; gps.want = () => { if (A() && location.hash === '#play' && at === A().i + ':' + H().s.length) f(); };
+    const at = A().i + ':' + H().s.length; const w = gps.want = () => { if (A() && location.hash === '#play' && at === A().i + ':' + H().s.length) f(); };
+    setTimeout(() => { if (gps.want === w) { gps.want = null; gpsLabel(); toast('GPS is weak here. Try again, or use the slider.'); } }, 12000);
     gpsLabel();
   }
   const myYards = () => SG.yards(gps.fix, greens()[A().i]);
@@ -117,14 +119,14 @@
     const n = h.s.length, cells = [];
     for (let i = 0; i <= n; i++) {
       const p = pos(h, i); if (p.l === 'H') { cells.push('<li><span class="chip lH">Holed</span></li>'); continue; }
-      cells.push(`<li>${btn('edit', `${LIE[p.l]} <b>${dist(p)}</b>${p.p ? ' <i>+1</i>' : ''}`, 'chip l' + p.l + (ui.edit === i ? ' on' : ''), `data-v="${i}" aria-label="Edit ${LIE[p.l]}, ${dist(p)}"`)}</li>`);
+      cells.push(`<li>${btn('edit', `${LIE[p.l]} <b>${dist(p)}</b>${p.p ? ` <i>+${p.p}</i>` : ''}`, 'chip l' + p.l + (ui.edit === i ? ' on' : ''), `data-v="${i}" aria-label="Edit ${LIE[p.l]}, ${dist(p)}"`)}</li>`);
     }
     if (h.pt) cells.push(`<li><span class="chip lH">${plural(h.pt, 'putt')}</span></li>`);
     return `<ol class="trail">${cells.join('')}</ol>`;
   }
 
   function distance(p, k) {
-    const m = span(p), green = p.l === 'G', here = ui.edit === null && !green && greens()[A().i];
+    const m = span(p), green = p.l === 'G', here = ui.edit === null && !green && k > 0 && greens()[A().i];
     const title = green ? 'First putt' : k === 0 ? 'Tee shot' : `Shot ${k + 1 + H().s.slice(0, k).reduce((t, x) => t + (x.p || 0), 0)} from ${FROM[p.l]}`;
     return `<section class="dist">
       <h2>${ui.edit !== null ? 'Fix: ' + (k ? LIE[p.l].toLowerCase() : 'tee') + ' distance' : title}</h2>
@@ -142,7 +144,7 @@
     if (h.so) return `<section class="done"><p class="big">${n}</p><p>${n === 1 ? 'Hole in one' : name || toPar(n - c.par)}. Score only, so it’s left out of strokes gained.</p></section>`;
     const xs = SG.shots(h, c), t = xs.reduce((a, x) => a + x.sg, 0);
     return `<section class="done"><p class="big">${n}</p><p>${n === 1 ? 'Hole in one' : name || toPar(n - c.par)}, <b>${sg(t)}</b> strokes against a tour pro</p>
-      <table>${xs.map(x => `<tr><th>${x.putts ? `${plural(x.putts, 'putt')} from ${x.from.d} ft` : `${LIE[x.from.l]} ${dist(x.from)} to ${x.to.l === 'H' ? 'the hole' : LIE[x.to.l].toLowerCase()}`}</th><td class="${x.sg < -.005 ? 'neg' : 'pos'}">${sg(x.sg, 2)}</td></tr>`).join('')}</table></section>`;
+      <table>${xs.map(x => `<tr><th>${x.e ? '~ ' : ''}${x.putts ? `${plural(x.putts, 'putt')} from ${x.from.d} ft` : `${LIE[x.from.l]} ${dist(x.from)} to ${x.to.l === 'H' ? 'the hole' : LIE[x.to.l].toLowerCase()}`}</th><td class="${x.sg < -.005 ? 'neg' : 'pos'}">${sg(x.sg, 2)}</td></tr>`).join('')}</table>${xs.some(x => x.e) ? '<p class="hint">~ uses a distance the app guessed. Tap that shot at the top to fix it.</p>' : ''}</section>`;
   }
 
   /* ---------- screens ---------- */
@@ -167,6 +169,7 @@
         ${btn('next', '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>', 'round', `aria-label="Next hole"`)}</header>`;
       let body, foot;
       const undo = btn('undo', 'Undo', 'ghost', past.some(x => x.i === a.i) || n || h.so || h.pen ? '' : 'hidden');
+      const scoreOnly = btn('son', 'Score only', 'ghost');
       if (ui.so) {
         body = `<section class="pad"><h2>Score on this hole</h2><div class="nums">${Array.from({ length: 12 }, (_, i) => btn('so', i + 1, '', `data-v="${i + 1}"`)).join('')}</div><p class="hint">Counts toward your score. Left out of strokes gained.</p></section>`;
         foot = btn('soff', 'Cancel', 'ghost');
@@ -180,14 +183,15 @@
         foot = undo + (left ? btn('onward', 'Next hole', 'main') : btn('finish', 'Finish round', 'main'));
       } else if (p.l === 'G') {
         body = trail(h) + distance(p, k) + `<section><h2>How many putts?</h2><div class="putts">${[1, 2, 3, 4, 5].map(x => btn('putts', x, '', `data-v="${x}" aria-label="${plural(x, 'putt')}"`)).join('')}</div></section>` + greenBtn();
-        foot = undo;
+        foot = undo + scoreOnly;
       } else if (h.pen) {
-        body = trail(h) + `<section class="pen"><h2>Penalty stroke added</h2><p>Where are you hitting from now?</p>${lies(['F', 'R', 'B', 'T'])}${btn('lie', `Same spot again (${LIE[p.l].toLowerCase()}, ${p.d} yd)`, 'same', 'data-v="same"')}</section>`;
+        const un = h.pen === 2;
+        body = trail(h) + `<section class="pen"><h2>${un ? 'Unplayable: one penalty stroke' : 'Penalty stroke added'}</h2><p>${un ? 'Where did you drop?' : 'Where are you hitting from now?'}</p>${lies(['F', 'R', 'B', 'T'])}${un ? '' : btn('lie', `Same spot again (${LIE[p.l].toLowerCase()}, ${p.d} yd)`, 'same', 'data-v="same"') + (n ? btn('unplay', `Didn’t hit it: unplayable in the ${LIE[p.l].toLowerCase()}`, 'same') : '')}</section>`;
         foot = undo;
       } else {
         body = trail(h) + distance(p, k) + `<section><h2>Where did it finish?</h2>${lies(['F', 'R', 'G', 'B', 'T'])}
           <div class="rare">${btn('pen', 'Water, OB or lost', 'lpen')}${btn('lie', 'Holed it', 'lH', 'data-v="H"')}</div></section>`;
-        foot = undo + (n ? '' : btn('son', 'Score only', 'ghost'));
+        foot = undo + scoreOnly;
       }
       return `<div class="play">${top}<div class="body">${body}</div><footer>${foot}</footer></div>`;
     },
@@ -195,7 +199,8 @@
     card() {
       if (!A()) { location.replace('#home'); return ''; }
       const a = A(), t = SG.round(a);
-      return `${head('Scorecard', '#play')}<p class="sub">${esc(a.course.name)}. Tap a hole to open it.</p>${grid(a, true)}
+      const o = ui.ask ? openHole() : -1;
+      return `${head('Scorecard', '#play')}${o >= 0 ? `<section class="note"><p><b>Hole ${o + 1} isn’t finished.</b> Add the putts or a score, or it won’t count in this round.</p>${btn('jump', `Go to hole ${o + 1}`, 'main', `data-v="${o}"`)}${btn('finish', 'Finish without it', 'ghost wide', 'data-v="anyway"')}</section>` : ''}<p class="sub">${esc(a.course.name)}. Tap a hole to open it.</p>${grid(a, true)}
       <p class="sub">${t.played ? `${t.score} strokes, ${toPar(t.score - t.par)} through ${t.played}` : 'No holes finished yet.'}</p>
       ${t.played ? btn('finish', t.played < 18 ? `Finish with ${plural(t.played, 'hole')}` : 'Finish round', 'main') : ''}
       <p class="apart">${btn('toss', 'Throw this round away', 'danger')}</p>`;
@@ -234,7 +239,7 @@
       let par = DB.course(cid).holes;
       rs.forEach(r => r.holes.forEach((h, i) => {
         if (!SG.complete(h)) return; if (r.course.id === cid) hs[i].push(SG.score(h) - r.course.holes[i].par);
-        if (h.pt) { const d = SG.last(h).d, b = putts.find(b => d >= b.x[0] && d <= b.x[1]); b.n++; b.p += h.pt; b.one += h.pt === 1; b.exp += SG.expected('G', d); }
+        if (h.pt && !SG.last(h).e) { const d = SG.last(h).d, b = putts.find(b => d >= b.x[0] && d <= b.x[1]); b.n++; b.p += h.pt; b.one += h.pt === 1; b.exp += SG.expected('G', d); }
       }));
       const played = hs.map((x, i) => [i, x.length ? x.reduce((a, b) => a + b, 0) / x.length : null, x.length]).filter(x => x[2]).sort((a, b) => b[1] - a[1]);
       return `${head('Trends')}
@@ -252,8 +257,8 @@
       <section><h2>Courses</h2>${DB.courses.map(c => `<a class="row" href="#course/${esc(c.id)}"><span><b>${esc(c.name)}</b><small>${esc(c.tee)} tees, ${plural(Object.keys(c.greens).length, 'green')} saved for GPS</small></span><span>Edit</span></a>`).join('')}${btn('addcourse', 'Add a course', 'ghost wide')}</section>
       <section><h2>How it works</h2>
         <p>Strokes gained compares each shot with what a PGA Tour pro averages from the same spot. If a pro averages 2.95 strokes from where you were and 1.87 from where you finished, your one shot gained 0.08.</p>
-        <p><b>On the fringe?</b> Tap Fairway if it’s cut short, Rough if not.<br><b>Unplayable?</b> Log it like a ball in the water: tap “Water, OB or lost” for the shot that got you there, then pick where you dropped. If you already logged it, tap Undo first.</p>
-        <p><b>GPS yardage:</b> the first time you putt on each hole, tap “Save this green”. From then on you get yards to that spot.</p>
+        <p><b>On the fringe?</b> Tap Fairway if it’s cut short, Rough if not.<br><b>Unplayable?</b> Tap “Water, OB or lost”, then “Didn’t hit it”, then where you dropped. That’s one penalty and no extra swing.</p>
+        <p><b>GPS yardage:</b> the first time you putt on each hole, stand near the middle of the green and tap “Save it for GPS”. From then on you get yards to that spot.</p>
         <p class="hint">Full swings: Mark Broadie, “Assessing Golfer Performance on the PGA TOUR.” Putting: PGA Tour averages published in Broadie’s “Every Shot Counts.” Differentials here are estimates. Your official index comes from your club.</p></section>`;
     },
 
@@ -268,7 +273,7 @@
     },
   };
 
-  const greenBtn = () => { const has = greens()[A().i], l = has ? 'Re-save this green’s GPS spot' : 'Save this green for GPS'; return btn('savegreen', l, 'gps' + (has ? ' quiet' : ''), `id="gps" data-label="${l}"`); };
+  const greenBtn = () => { const has = greens()[A().i], l = has ? 'Re-save this green’s GPS spot' : 'Standing mid-green? Save it for GPS'; return btn('savegreen', l, 'gps' + (has ? ' quiet' : ''), `id="gps" data-label="${l}"`); };
   const month = m => new Date(m + '-15T12:00').toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
   function roundRow(r) {
     const t = SG.round(r);
@@ -283,7 +288,7 @@
   }
   function sentence(t, usual) {
     const v = SG.CATS.map(([k, n]) => [n, usual ? t.cats[k] - usual[k] * t.det : t.cats[k]]).sort((a, b) => a[1] - b[1]), w = v[0], b = v[3], low = s => s.toLowerCase();
-    if (usual) return w[1] > -.3 ? `Right at or better than your usual across the board. ${b[0]} helped most: ${sg(b[1])}.` : `Against your usual, ${low(w[0])} cost you the most: ${sg(w[1])}. ${b[1] > .3 ? `${b[0]} helped: ${sg(b[1])}.` : ''}`;
+    if (usual) return w[1] > -.3 ? (b[1] > .3 ? `Nothing cost you much against your usual. ${b[0]} helped most: ${sg(b[1])}.` : 'Every part of your game was close to your usual.') : `Against your usual, ${low(w[0])} cost you the most: ${sg(w[1])}. ${b[1] > .3 ? `${b[0]} helped: ${sg(b[1])}.` : ''}`;
     return w[1] > -.05 ? 'You held your own against a tour pro everywhere today.' : `Most of your strokes went to ${low(w[0])}: ${sg(w[1])}. ${b[0]} was closest to a pro at ${sg(b[1])}.`;
   }
 
@@ -319,8 +324,9 @@
   }
 
   /* ---------- actions ---------- */
+  const openHole = () => A().holes.findIndex(h => !SG.complete(h) && (h.s.length || h.pen)); // started, not finished
   const hush = () => $('#toast').classList.remove('show');
-  const goHole = i => { hush(); ui.edit = null; ui.so = false; past = []; A().i = (i + 18) % 18; DB.save('active'); draw(); scrollTo(0, 0); };
+  const goHole = i => { hush(); gps.want = null; ui.edit = null; ui.so = false; past = []; A().i = (i + 18) % 18; DB.save('active'); draw(); scrollTo(0, 0); };
   const ACT = {
     go: v => { location.hash = v; },
     start() {
@@ -330,7 +336,8 @@
     },
     lie: finish,
     pen() { mark(); buzz(25); H().pen = 1; saveHole(); },
-    putts(v) { mark(); buzz(20); H().pt = +v; saveHole(); },
+    unplay() { mark(); H().pen = 2; saveHole(); },
+    putts(v) { gps.want = null; mark(); buzz(20); H().pt = +v; saveHole(); },
     feet(v) { buzz(8); setDist(+v); }, minus: () => step(-1), plus: () => step(1),
     spot: useSpot, savegreen: saveGreen,
     edit(v) { const k = +v; ui.edit = ui.edit === k || (k === H().s.length && !SG.complete(H()) && k === 0) ? null : k; sliding = null; draw(); },
@@ -346,8 +353,9 @@
     prev: () => goHole(A().i - 1), next: () => goHole(A().i + 1),
     onward() { let i = A().i; do i = (i + 1) % 18; while (SG.complete(A().holes[i])); goHole(i); },
     jump(v) { goHole(+v); location.hash = '#play'; },
-    finish() {
-      const a = A(); a.f = Date.now(); a.holes.forEach((h, i) => { if (!SG.complete(h)) a.holes[i] = { s: [] }; });
+    finish(v) {
+      const a = A(); if (v !== 'anyway' && openHole() >= 0) { ui.ask = true; location.hash = '#card'; draw(); scrollTo(0, 0); return; }
+      a.f = Date.now();
       DB.rounds = DB.rounds.filter(r => r.id !== a.id).concat(a).sort((x, y) => x.at - y.at);
       if (!DB.save('rounds')) return; DB.active = null; DB.save('active'); past = []; buzz([20, 60, 20]); location.replace('#round/' + a.id);
     },
@@ -368,7 +376,12 @@
     forget(v) { const c = DB.courses.find(x => x.id === route()[1]); if (!c) return; const g = c.greens[v]; delete c.greens[v]; DB.save('courses'); draw(); toast(`Green ${+v + 1} cleared.`, 'Undo', () => { c.greens[v] = g; DB.save('courses'); draw(); }); },
   };
 
-  document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) ACT[b.dataset.act](b.dataset.v); });
+  let lastAct = '', lastAt = -1e9; // a double tap must not log a second shot on the screen that just appeared
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-act]'); if (!b) return; const act = b.dataset.act, repeat = ['plus', 'minus', 'undo'].includes(act) && act === lastAct;
+    if (!repeat && e.timeStamp - lastAt < 350) return;
+    lastAct = act; lastAt = e.timeStamp; ACT[act](b.dataset.v);
+  });
   document.addEventListener('input', e => { if (e.target.id === 'slide') { const p = pos(H(), ui.edit ?? H().s.length), d = fromSlider(+e.target.value, span(p)); e.target.setAttribute('aria-valuetext', d + (p.l === 'G' ? ' feet' : ' yards')); setDist(d, true); } });
   document.addEventListener('change', e => {
     const t = e.target;
@@ -402,7 +415,7 @@
     if (v === 'play' && A() && document.visibilityState === 'visible') { if (DB.set.gps) gpsOn(); awake(true); gpsLabel(); } else { gpsOff(); awake(false); }
     if (k && CSS.escape) app.querySelector(`[data-act="${k}"]${kv ? `[data-v="${CSS.escape(kv)}"]` : ''}`)?.focus({ preventScroll: true });
   }
-  window.addEventListener('hashchange', () => { ui.edit = null; ui.so = false; draw(); scrollTo(0, 0); });
+  window.addEventListener('hashchange', () => { ui.edit = null; ui.so = false; if (route()[0] !== 'card') ui.ask = false; draw(); scrollTo(0, 0); });
   document.addEventListener('visibilitychange', () => { if (route()[0] === 'play') draw(); });
   document.addEventListener('touchstart', () => { }, { passive: true });
   draw();
