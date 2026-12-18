@@ -115,6 +115,19 @@
     try { if (on && DB.set.awake && !lock) { lock = await navigator.wakeLock.request('screen'); lock.onrelease = () => { lock = null; }; } else if (!on && lock) await lock.release(); } catch { lock = null; }
   }
 
+  /* ---------- put it on the home screen ---------- */
+  let installer = null;
+  const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; if (route()[0] === 'home') draw(); });
+  window.addEventListener('appinstalled', () => { installer = null; ui.added = true; if (route()[0] === 'home') draw(); });
+  function installCard() {
+    if (installed() || A()) return '';
+    if (ui.added) return '<section class="note"><p><b>It’s on your phone.</b> Close this and open Jim’s Golf from its icon.</p></section>';
+    if (installer) return `<section class="note"><p><b>Put this on your home screen</b> so it opens like an app and works with no signal.</p>${btn('install', 'Add to home screen', 'main')}</section>`;
+    const samsung = /SamsungBrowser/.test(navigator.userAgent);
+    return `<section class="note"><p><b>Put this on your home screen.</b> ${samsung ? 'Tap the 3 lines at the bottom right, then “Add page to” or “Add to”, then Home screen.' : 'In Chrome, tap the 3 dots at the top right, then Add to Home screen.'}</p><p>Don’t see that? You may be inside your email app. Copy the link and open it in Chrome.</p>${btn('copylink', 'Copy the link', 'ghost')}</section>`;
+  }
+
   /* ---------- pieces ---------- */
   const btn = (act, label, cls = '', extra = '') => `<button type="button" class="${cls}" data-act="${act}" ${extra}>${label}</button>`;
   const head = (title, back, label = 'Back') => `<header class="top">${back ? `<a class="back" href="${back}">${label}</a>` : ''}<h1>${title}</h1></header>`;
@@ -168,6 +181,7 @@
       ${a ? `<section class="hero"><h2>Round in progress</h2><p class="sub">${esc(a.course.name)}, ${t.played ? `${toPar(t.score - t.par)} through ${t.played}` : 'just started'}</p>${btn('go', `Keep going on hole ${a.i + 1}`, 'main', 'data-v="#play"')}${btn('go', 'End this round', 'link', 'data-v="#card"')}</section>`
         : `<section class="hero"><h2>${esc(DB.course(DB.set.course).name)}</h2><p class="sub">${esc(DB.course(DB.set.course).tee)} tees, ${DB.course(DB.set.course).holes.reduce((s, h) => s + h.yds, 0).toLocaleString()} yards</p>${btn('start', 'Start round', 'main')}
           ${DB.courses.length > 1 ? `<label class="pick">Course <select id="course">${DB.courses.map(c => `<option value="${esc(c.id)}" ${c.id === DB.course(DB.set.course).id ? 'selected' : ''}>${esc(c.name)} (${esc(c.tee)})</option>`).join('')}</select></label>` : ''}</section>`}
+      ${installCard()}
       ${last ? `<section><h2>Last round</h2>${roundRow(last)}</section>` : `<section><h2>Last round</h2><p class="empty">Finish a round and you’ll see where you gained and lost strokes here.</p></section>`}
       ${unsaved ? `<section class="note"><p><b>${plural(unsaved, 'round')} not backed up.</b> Send a copy to Google Drive so a lost phone doesn’t lose them.</p>${btn('backup', 'Back up now', 'ghost')}</section>` : ''}
       <section><h2>Handicap differentials</h2>${hist.length > 1 ? lineChart(hist) : `<p class="empty">Your trend starts after two full rounds.</p>${btn('restore', 'Load my past scores', 'ghost')}<p class="hint">Pick the scores file you were sent, once it’s downloaded to this phone.</p>`}</section>`;
@@ -415,6 +429,8 @@
       } catch (e) { if (e.name !== 'AbortError') toast('The backup didn’t go through. Try again.'); return; }
       DB.set.backed = Date.now(); DB.save('set'); draw(); toast('Backup made.');
     },
+    async install() { const p = installer; if (!p) return; installer = null; p.prompt(); await p.userChoice.catch(() => { }); draw(); },
+    async copylink() { const u = location.href.split('#')[0]; try { await navigator.clipboard.writeText(u); toast('Link copied. Open Chrome and paste it at the top.'); } catch { toast(u); } },
     restore: () => $('#restore').click(),
     addcourse() { ui.newCourse = null; location.hash = '#course/new'; },
     forget(v) { const c = DB.courses.find(x => x.id === route()[1]); if (!c) return; const g = c.greens[v]; delete c.greens[v]; DB.save('courses'); draw(); toast(`Green ${+v + 1} cleared.`, 'Undo', () => { c.greens[v] = g; DB.save('courses'); draw(); }); },
