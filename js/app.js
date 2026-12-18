@@ -187,7 +187,7 @@
       ${installCard()}
       ${last ? `<section><h2>Last round</h2>${roundRow(last)}</section>` : `<section><h2>Last round</h2><p class="empty">Finish a round and you’ll see where you gained and lost strokes here.</p></section>`}
       ${unsaved ? `<section class="note"><p><b>${plural(unsaved, 'round')} not backed up.</b> Send a copy to Google Drive so a lost phone doesn’t lose them.</p>${btn('backup', 'Back up now', 'ghost')}</section>` : ''}
-      <section><h2>Handicap differentials</h2>${hist.length > 1 ? lineChart(hist) : `<p class="empty">Your trend starts after two full rounds.</p>${btn('restore', 'Load my past scores', 'ghost')}<p class="hint">Pick the scores file you were sent, once it’s downloaded to this phone.</p>`}</section>`;
+      <section><h2>Handicap differentials</h2>${index()}${hist.length > 1 ? lineChart(hist) : `<p class="empty">Your trend starts after two full rounds.</p>${btn('restore', 'Load my past scores', 'ghost')}<p class="hint">Pick the scores file you were sent, once it’s downloaded to this phone.</p>`}</section>`;
     },
 
     play() {
@@ -286,11 +286,13 @@
       }));
       const played = hs.map((x, i) => [i, x.length ? x.reduce((a, b) => a + b, 0) / x.length : null, x.length]).filter(x => x[2]).sort((a, b) => b[1] - a[1]);
       return `${head('Trends')}
+      ${ds.length ? '' : past20()}
       <section><h2>Strokes gained per 18 holes</h2>${ds.length ? `${bars(per18(ds.slice(-5)))}<p class="hint">Your last ${plural(Math.min(5, ds.length), 'round')} with shots logged, against a tour pro.</p>` : '<p class="empty">Log shots on at least 9 holes and your strokes gained by part of the game shows up here.</p>'}</section>
       <section><h2>Good rounds and bad rounds</h2>${gb}</section>
       ${asks() || cr.length ? `<section><h2>Commitment</h2>${cm}</section>` : ''}
       <section><h2>Hardest holes at ${esc(DB.course(cid).name)}</h2>${played.length ? `<table class="cmp"><thead><tr><th>Hole</th><td>Average</td><td>To par</td><td>Times</td></tr></thead><tbody>${played.map(([i, v, n]) => `<tr><th>${i + 1} <small>par ${par[i].par}</small></th><td>${(v + par[i].par).toFixed(1)}</td><td>${sg(v)}</td><td>${n}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">Your average on each hole shows up after your first round.</p>'}</section>
       <section><h2>Putting by distance</h2>${putts.some(b => b.n) ? `<table class="cmp"><thead><tr><th>First putt</th><td>Putts</td><td>Pro</td><td>One-putt</td></tr></thead><tbody>${putts.map(b => `<tr><th>${b.x[1] === 100 ? '31+' : b.x.join(' to ')} ft <small>(${b.n})</small></th>${b.n ? `<td>${(b.p / b.n).toFixed(2)}</td><td>${(b.exp / b.n).toFixed(2)}</td><td>${Math.round(100 * b.one / b.n)}%</td>` : '<td></td><td></td><td></td>'}</tr>`).join('')}</tbody></table>` : '<p class="empty">Average putts from each distance, next to a tour pro’s, shows up after your first round.</p>'}</section>
+      ${ds.length ? past20() : ''}
       <section><h2>All rounds</h2>${rs.length ? [...rs].reverse().map(roundRow).join('') : ''}${DB.posted.length ? `<details><summary>${DB.posted.length} earlier posted scores</summary><table class="cmp"><thead><tr><th>Month</th><td>Score</td><td>Differential</td></tr></thead><tbody>${[...DB.posted].reverse().map(p => `<tr><th>${month(p.m)} <small>${esc(p.course)}</small></th><td>${p.score}</td><td>${p.diff.toFixed(1)}</td></tr>`).join('')}</tbody></table></details>` : ''}${rs.length || DB.posted.length ? '' : '<p class="empty">No rounds yet.</p>'}</section>`;
     },
 
@@ -328,6 +330,11 @@
     return `<section><h2>Commitment</h2><p class="say">${xs.length ? `${plural(xs.length, 'shot')} you hadn’t committed to.` : 'You committed to every shot.'}${usual !== null ? ` Your usual is about ${Math.round(usual)}.` : ''}</p>${xs.length ? `<table>${xs.map(x => `<tr><th>Hole ${x.hole}</th><td>${what(x)}</td></tr>`).join('')}</table>` : ''}</section>`;
   }
   const greenBtn = () => { if (!DB.set.gps) return ''; const has = greens()[A().i], l = has ? 'Re-save this green’s GPS spot' : 'Standing mid-green? Save it for GPS'; return btn('savegreen', l, 'gps' + (has ? ' quiet' : ''), `id="gps" data-label="${l}"`); };
+  function past20() { // what the club scores can say on their own: no shots were recorded for these
+    const c = DB.course(DB.set.course), xs = DB.posted.filter(p => p.course === c.name).map(p => p.score); if (xs.length < 3) return '';
+    const avg = xs.reduce((a, b) => a + b, 0) / xs.length;
+    return `<section><h2>Your club scores at ${esc(c.name)}</h2><dl class="stats"><dt>Average of ${xs.length} rounds</dt><dd>${avg.toFixed(1)}</dd><dt>Best</dt><dd>${Math.min(...xs)}</dd><dt>Worst</dt><dd>${Math.max(...xs)}</dd><dt>In the 70s</dt><dd>${xs.filter(x => x < 80).length} of ${xs.length}</dd></dl><p class="hint">From your club page, ${month(DB.posted[0].m)} to ${month(DB.posted.at(-1).m)}. Strokes gained starts with your first round in this app, because it needs every shot.</p></section>`;
+  }
   const month = m => new Date(m + '-15T12:00').toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
   function roundRow(r) {
     const t = SG.round(r);
@@ -353,6 +360,12 @@
   }
   // Posted scores first, then full rounds logged here
   const history_ = () => DB.posted.map(p => ({ v: p.diff, s: p.score, l: month(p.m), at: p.course })).concat(DB.rounds.map(r => { const t = SG.round(r); return { v: SG.differential(r, t), s: t.score, l: day(r.at), at: r.course.name }; }).filter(x => x.v !== null)).slice(-30);
+  // World Handicap System: average of the best 8 of the last 20
+  function index() {
+    const d = history_().slice(-20).map(x => x.v); if (d.length < 20) return '';
+    const v = Math.round(d.sort((a, b) => a - b).slice(0, 8).reduce((a, b) => a + b, 0) / 8 * 10) / 10;
+    return `<p class="idx"><b>${v < 0 ? '+' + (-v).toFixed(1) : v.toFixed(1)}</b> Estimated index, from your best 8 of the last 20</p>`;
+  }
   function lineChart(xs) {
     const W = 340, HH = 150, L = 24, R = 10, T = 10, B = 20, hi = Math.ceil(Math.max(...xs.map(x => x.v)) / 5) * 5, lo = Math.min(0, Math.floor(Math.min(...xs.map(x => x.v)) / 5) * 5);
     const X = i => L + i * (W - L - R) / (xs.length - 1), Y = v => T + (hi - v) * (HH - T - B) / (hi - lo);

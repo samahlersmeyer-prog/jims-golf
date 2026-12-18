@@ -8,7 +8,7 @@
 
   const DB = {
     // Read again whenever this tab comes back: another tab or the installed app may have saved since
-    load() { DB.active = get('active', null); DB.rounds = get('rounds', []); DB.posted = get('posted', []); DB.courses = get('courses', [chestnut]); DB.set = get('set', {}); },
+    load() { DB.active = get('active', null); DB.rounds = get('rounds', []); DB.posted = get('posted', window.START || []); DB.courses = get('courses', [chestnut]); DB.set = get('set', {}); },
     // Returns false if the phone refuses the write, so the app can say so instead of losing data quietly.
     save(k) {
       try { localStorage.setItem('jg:' + k, JSON.stringify(DB[k])); return true; }

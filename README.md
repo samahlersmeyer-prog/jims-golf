@@ -5,7 +5,7 @@ Static files: no server, no account, works with no signal. Rounds stay on the ph
 ## Working on it
 - Run: `python3 -m http.server`, open localhost:8000.
 - Before every commit: `node tools/stamp.mjs`. It runs the math tests, then bumps the cache version in `sw.js` so the phone updates.
-- Public repo: never add contact details, scores or backup files. Old scores go in through Settings > Restore.
+- Public repo: never add contact details, last names or backup files. `js/start.js` holds Jim's 20 posted club scores, shipped on purpose.
 - Don't add taps to hole entry. A normal par 4 is 6, including Next hole. Every button must fit at 375x667 without scrolling.
 
 ## Layout
