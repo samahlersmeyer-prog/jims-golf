@@ -12,7 +12,9 @@ Static files: no server, no account, works with no signal. Rounds stay on the ph
 - `js/sg.js`: strokes gained math, sources named at the top. A hole's total always equals expected strokes from the tee minus score.
 - `js/store.js`: saves every tap to localStorage; backup and restore (re-checks every field, since it comes from a file).
 - `js/app.js`: screens in `V`, taps in `ACT`, hash routes so Android's back button works.
-- A hole is `{y?, s:[{l, d, e?, p?}], pt?, so?}`. Each `s` entry is where a shot finished: `l` F/R/B/T/G/H (or `tee` after OB), `d` yards left (feet on the green), `e` the app's guess, `p` penalty. `pt` is putts, `so` is score only. `pen` is a penalty being entered (2 = unplayable).
+- A hole is `{y?, s:[{l, d, e?, p?}], pt?, so?}`. Each `s` entry is where a shot finished: `l` F/R/B/T/G/H (or `tee` after OB), `d` yards left (feet on the green), `e` the app's guess, `p` penalty. `pt` is putts, `so` is score only. `pen` is a penalty being entered (2 = unplayable). `x` on a shot and `px` on the putts mean he hadn't committed before swinging; a round's `cm` is 1 if he tracked that.
+- Commitment comes from "Every Shot Must Have a Purpose" (Nilsson and Marriott). He marks it after the result, so show it as a habit and never as the cause of lost strokes.
+- GPS is off by default: Jim carries a rangefinder and a GPS watch.
 - "Around the green" is 50 yards or less to the middle of the green, about 30 from its edge.
 
 ## Left out of version 1

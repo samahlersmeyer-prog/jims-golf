@@ -44,7 +44,7 @@
   }
   function relabel(l) {
     const h = H(), p = h.s[ui.edit - 1]; mark(); buzz(12);
-    if (p.l === 'G' && l !== 'G') { delete h.pt; p.d = 15; p.e = 1; }
+    if (p.l === 'G' && l !== 'G') { delete h.pt; delete h.px; p.d = 15; p.e = 1; }
     if (p.l !== 'G' && l === 'G') { p.d = 20; p.e = 1; }
     p.l = l; saveHole();
   }
@@ -81,7 +81,6 @@
   const gpsOff = () => { if (gps.id !== null) navigator.geolocation.clearWatch(gps.id); gps.id = null; gps.fix = null; gps.want = null; };
   const fresh = () => gps.fix && Date.now() - gps.fix.t < 15000 && gps.fix.acc <= 20;
   function whenFixed(f) {
-    if (!DB.set.gps) { DB.set.gps = 1; DB.save('set'); }
     gpsOn(); if (fresh()) return f();
     const at = A().i + ':' + H().s.length; const w = gps.want = () => { if (A() && location.hash === '#play' && at === A().i + ':' + H().s.length) f(); };
     setTimeout(() => { if (gps.want === w) { gps.want = null; gpsLabel(); toast('GPS is weak here. Try again, or use the slider.'); } }, 12000);
@@ -126,7 +125,7 @@
   }
 
   function distance(p, k) {
-    const m = span(p), green = p.l === 'G', here = ui.edit === null && !green && k > 0 && greens()[A().i];
+    const m = span(p), green = p.l === 'G', here = DB.set.gps && ui.edit === null && !green && k > 0 && greens()[A().i];
     const title = green ? 'First putt' : k === 0 ? 'Tee shot' : `Shot ${k + 1 + H().s.slice(0, k).reduce((t, x) => t + (x.p || 0), 0)} from ${FROM[p.l]}`;
     return `<section class="dist">
       <h2>${ui.edit !== null ? 'Fix: ' + (k ? LIE[p.l].toLowerCase() : 'tee') + ' distance' : title}</h2>
@@ -139,12 +138,19 @@
       ${here ? btn('spot', 'Use my spot (GPS)', 'gps', 'id="gps"') : ''}</section>`;
   }
 
+  const asks = () => DB.set.commit !== 0;
+  const what = x => x.putts ? `${plural(x.putts, 'putt')} from ${x.from.d} ft` : `${LIE[x.from.l]} ${dist(x.from)} to ${x.to.l === 'H' ? 'the hole' : LIE[x.to.l].toLowerCase()}`;
   function doneHole(h, c) {
     const n = SG.score(h), name = { '-3': 'Albatross', '-2': 'Eagle', '-1': 'Birdie', 0: 'Par', 1: 'Bogey', 2: 'Double bogey', 3: 'Triple bogey' }[n - c.par];
     if (h.so) return `<section class="done"><p class="big">${n}</p><p>${n === 1 ? 'Hole in one' : name || toPar(n - c.par)}. Score only, so it’s left out of strokes gained.</p></section>`;
     const xs = SG.shots(h, c), t = xs.reduce((a, x) => a + x.sg, 0);
-    return `<section class="done"><p class="big">${n}</p><p>${n === 1 ? 'Hole in one' : name || toPar(n - c.par)}, <b>${sg(t)}</b> strokes against a tour pro</p>
-      <table>${xs.map(x => `<tr><th>${x.e ? '~ ' : ''}${x.putts ? `${plural(x.putts, 'putt')} from ${x.from.d} ft` : `${LIE[x.from.l]} ${dist(x.from)} to ${x.to.l === 'H' ? 'the hole' : LIE[x.to.l].toLowerCase()}`}</th><td class="${x.sg < -.005 ? 'neg' : 'pos'}">${sg(x.sg, 2)}</td></tr>`).join('')}</table>${xs.some(x => x.e) ? '<p class="hint">~ uses a distance the app guessed. Tap that shot at the top to fix it.</p>' : ''}</section>`;
+    const title = `<p class="big">${n}</p><p>${n === 1 ? 'Hole in one' : name || toPar(n - c.par)}`, mark = x => x.e ? '~ ' : '';
+    const nums = `<table>${xs.map(x => `<tr><th>${mark(x)}${what(x)}</th><td class="${x.sg < -.005 ? 'neg' : 'pos'}">${sg(x.sg, 2)}</td></tr>`).join('')}</table>${xs.some(x => x.e) ? '<p class="hint">~ uses a distance the app guessed. Tap that shot at the top to fix it.</p>' : ''}`;
+    // Numbers stay behind a tap while he answers, so the result doesn't color the answer
+    if (asks() && !ui.nums) return `<section class="done">${title}</p><h2>Any shot you hadn’t committed to before you swung?</h2><p class="hint">Tap it. If you committed to them all, just go on.</p>
+      <div class="marks">${xs.map((x, i) => btn('lapse', `<span>${what(x)}</span><b>${x.x ? 'Not committed' : ''}</b>`, '', `data-v="${x.putts ? 'putt' : i}" aria-pressed="${x.x}"`)).join('')}</div>
+      ${btn('nums', 'Show strokes gained', 'link')}</section>`;
+    return `<section class="done">${title}, <b>${sg(t)}</b> strokes against a tour pro</p>${nums}${asks() ? btn('nums', 'Back to commitment', 'link') : ''}</section>`;
   }
 
   /* ---------- screens ---------- */
@@ -199,8 +205,8 @@
     card() {
       if (!A()) { location.replace('#home'); return ''; }
       const a = A(), t = SG.round(a);
-      const o = ui.ask ? openHole() : -1;
-      return `${head('Scorecard', '#play')}${o >= 0 ? `<section class="note"><p><b>Hole ${o + 1} isn’t finished.</b> Add the putts or a score, or it won’t count in this round.</p>${btn('jump', `Go to hole ${o + 1}`, 'main', `data-v="${o}"`)}${btn('finish', 'Finish without it', 'ghost wide', 'data-v="anyway"')}</section>` : ''}<p class="sub">${esc(a.course.name)}. Tap a hole to open it.</p>${grid(a, true)}
+      const o = ui.ask === 'open' ? openHole() : -1, q = ui.ask === 'commit';
+      return `${head('Scorecard', '#play')}${o >= 0 ? `<section class="note"><p><b>Hole ${o + 1} isn’t finished.</b> Add the putts or a score, or it won’t count in this round.</p>${btn('jump', `Go to hole ${o + 1}`, 'main', `data-v="${o}"`)}${btn('finish', 'Finish without it', 'ghost wide', 'data-v="anyway"')}</section>` : ''}${q ? `<section class="note"><p><b>You didn’t mark any shots today.</b> Were you committed to every one?</p>${btn('finish', 'Yes, every shot', 'main', 'data-v="none"')}${btn('finish', 'I didn’t keep track', 'ghost wide', 'data-v="untracked"')}</section>` : ''}<p class="sub">${esc(a.course.name)}. Tap a hole to open it.</p>${grid(a, true)}
       <p class="sub">${t.played ? `${t.score} strokes, ${toPar(t.score - t.par)} through ${t.played}` : 'No holes finished yet.'}</p>
       ${t.played ? btn('finish', t.played < 18 ? `Finish with ${plural(t.played, 'hole')}` : 'Finish round', 'main') : ''}
       <p class="apart">${btn('toss', 'Throw this round away', 'danger')}</p>`;
@@ -209,13 +215,15 @@
     round(id) {
       const r = DB.rounds.find(x => x.id === id); if (!r) return `${head('Round', '#home')}<p class="empty">That round isn’t on this phone.</p>`;
       const t = SG.round(r), d = SG.differential(r, t), usual = SG.usual(DB.rounds.filter(x => x.at < r.at)), xs = [...t.shots].sort((a, b) => a.sg - b.sg);
+      const pro = `<section><h2>Strokes gained against a tour pro</h2>${bars(SG.CATS.map(([k, n]) => [n, t.cats[k]]))}<p class="hint">Total ${sg(t.sg)} on ${plural(t.det, 'hole')}. Pros are the yardstick, so minus numbers are normal. Closer to zero is better.</p></section>`;
+      const self = usual ? `<section><h2>Against your usual</h2>${bars(SG.CATS.map(([k, n]) => [n, t.cats[k] - usual[k] * t.det]))}</section>` : `<p class="empty">After 5 rounds with shots logged, you’ll also see each round against your own usual.</p>`;
       const ratio = x => x[1] ? `${x[0]} of ${x[1]}` : 'None';
       const shot = x => `<tr><th>Hole ${x.hole}: ${x.putts ? `${plural(x.putts, 'putt')} from ${x.from.d} ft` : `${LIE[x.from.l].toLowerCase()} ${dist(x.from)} to ${x.to.l === 'H' ? 'the hole' : `${LIE[x.to.l].toLowerCase()} ${dist(x.to)}`}${x.to.p ? ', penalty' : ''}`}</th><td class="${x.sg < 0 ? 'neg' : 'pos'}">${sg(x.sg, 2)}</td></tr>`;
       return `${head(day(r.at), '#home')}
       <section class="result"><p class="big">${t.score}</p><p><b>${toPar(t.score - t.par)}</b> on ${plural(t.played, 'hole')} at ${esc(r.course.name)}${d !== null ? `<br>Differential about ${d < 0 ? '+' + -d : d}` : ''}</p></section>
       ${t.det ? `<p class="say">${sentence(t, usual)}</p>
-      <section><h2>Strokes gained against a tour pro</h2>${bars(SG.CATS.map(([k, n]) => [n, t.cats[k]]))}<p class="hint">Total ${sg(t.sg)} on ${plural(t.det, 'hole')}. Pros are the yardstick, so minus numbers are normal. Closer to zero is better.</p></section>
-      ${usual ? `<section><h2>Against your usual</h2>${bars(SG.CATS.map(([k, n]) => [n, t.cats[k] - usual[k] * t.det]))}</section>` : `<p class="empty">After 5 rounds with shots logged, you’ll also see each round against your own usual.</p>`}
+      ${usual ? self + pro : pro + self}
+      ${commitment(r, t)}
       <section><h2>Best shots</h2><table>${xs.slice(-3).reverse().map(shot).join('')}</table></section>
       <section><h2>Costliest shots</h2><table>${xs.slice(0, 3).map(shot).join('')}</table></section>
       <section><h2>The rest</h2><dl class="stats"><dt>Fairways</dt><dd>${ratio(t.fir)}</dd><dt>Greens in regulation</dt><dd>${ratio(t.gir)}</dd><dt>Up and downs</dt><dd>${ratio(t.ud)}</dd><dt>Sand saves</dt><dd>${ratio(t.sand)}</dd><dt>Putts</dt><dd>${t.putts}</dd><dt>Penalty strokes</dt><dd>${t.pen}</dd></dl>
@@ -227,14 +235,23 @@
     },
 
     trends() {
-      const rs = DB.rounds, ds = rs.map(r => [r, SG.round(r)]).filter(x => x[1].det >= 9), full = ds.filter(x => x[1].det === 18).sort((a, b) => a[1].score - a[1].par - (b[1].score - b[1].par));
+      const rs = DB.rounds, ds = rs.map(r => [r, SG.round(r)]).filter(x => x[1].det >= 9), full = ds.filter(x => x[1].played === 18 && x[1].det >= 14).sort((a, b) => a[1].score - a[1].par - (b[1].score - b[1].par));
       const per18 = list => SG.CATS.map(([k, n]) => [n, list.reduce((s, x) => s + x[1].cats[k], 0) / list.reduce((s, x) => s + x[1].det, 0) * 18]);
-      let gb = `<p class="empty">Log every shot in 4 full rounds and this will show what separates your good days from your bad ones. ${full.length} so far.</p>`;
+      let gb = `<p class="empty">Play 4 full rounds with shots logged on at least 14 holes, and this will show what separates your good days from your bad ones. ${full.length} so far.</p>`;
       if (full.length >= 4) {
-        const n = full.length >> 1, g = per18(full.slice(0, n)), b = per18(full.slice(-n)), gap = g.map((x, i) => [x[0], x[1] - b[i][1]]).sort((x, y) => y[1] - x[1]), avg = l => (l.reduce((s, x) => s + x[1].score, 0) / l.length).toFixed(1);
-        gb = `<p class="say">${gap[0][1] > .05 ? `${gap[0][0]} makes the biggest difference: ${gap[0][1].toFixed(1)} strokes between your good and bad rounds.` : 'No one part of your game separates them yet.'}</p>
-        <table class="cmp"><thead><tr><th></th><td>Best ${n}</td><td>Worst ${n}</td><td>Gap</td></tr></thead><tbody><tr><th>Average score</th><td>${avg(full.slice(0, n))}</td><td>${avg(full.slice(-n))}</td><td>${(avg(full.slice(-n)) - avg(full.slice(0, n))).toFixed(1)}</td></tr>${g.map((x, i) => `<tr><th>${x[0]}</th><td>${sg(x[1])}</td><td>${sg(b[i][1])}</td><td>${sg(x[1] - b[i][1])}</td></tr>`).join('')}</tbody></table>`;
+        const n = full.length >> 1, G = full.slice(0, n), B = full.slice(-n), sum = (l, f) => l.reduce((a, x) => a + f(x[1]), 0), g = per18(G), b = per18(B);
+        const gap = g.map((x, i) => [x[0], x[1] - b[i][1]]).sort((x, y) => y[1] - x[1]), det = f => l => l.length ? sum(l, f) / sum(l, t => t.det) * 18 : null, per = f => l => sum(l, f) / l.length, kept = f => l => det(f)(l.filter(x => x[0].cm === 1));
+        const row = ([n, f]) => { const x = f(G), y = f(B), one = v => v === null ? '–' : v.toFixed(1); return `<tr><th>${n}</th><td>${one(x)}</td><td>${one(y)}</td><td>${x === null || y === null ? '–' : sg(y - x)}</td></tr>`; };
+        const counts = [['Score', per(t => t.score)], ['Doubles or worse', per(t => t.dbl)], ['Penalty strokes', det(t => t.pen)], ['3-putts', det(t => t.three)], ['Greens hit', det(t => t.gir[0])]];
+        if (sum(full, t => t.played - t.det)) counts.push(['Over par on score-only holes', per(t => t.soOver)]);
+        if (full.some(x => x[0].cm === 1)) counts.push(['Shots not committed to', kept(t => t.lapses)]);
+        const top = cols => `<thead><tr><th></th><td>Best ${n}</td><td>Worst ${n}</td><td>${cols}</td></tr></thead>`;
+        gb = `${full.length < 10 ? `<p><b>Early look, ${full.length} rounds.</b> This can still change a lot. At 10 rounds it names what matters most.</p>` : `<p class="say">${gap[0][1] > .5 ? `${gap[0][0]} separates your rounds the most so far: ${gap[0][1].toFixed(1)} strokes.` : 'No one part of your game separates them so far.'}</p>`}
+        <table class="cmp">${top('Change')}<tbody>${counts.map(row).join('')}</tbody></table><h3>Strokes gained</h3>
+        <table class="cmp">${top('Gap')}<tbody>${g.map((x, i) => `<tr><th>${x[0]}</th><td>${sg(x[1])}</td><td>${sg(b[i][1])}</td><td>${sg(x[1] - b[i][1])}</td></tr>`).join('')}</tbody></table><p class="hint">Everything is an average per 18 holes.</p>`;
       }
+      const cr = ds.filter(x => x[0].cm === 1), by = SG.CATS.map(([k, n]) => [n, cr.reduce((a, x) => a + x[1].shots.filter(y => y.x && y.cat === k).length, 0), cr.reduce((a, x) => a + x[1].shots.filter(y => y.cat === k).length, 0)]);
+      const cm = cr.length ? `<table class="cmp"><thead><tr><th>Round</th><td>Not committed</td></tr></thead><tbody>${cr.slice(-6).reverse().map(x => `<tr><th>${day(x[0].at)} <small>shot ${x[1].score}</small></th><td>${x[1].lapses}</td></tr>`).join('')}</tbody></table><h3>Where it slips</h3><table class="cmp"><tbody>${by.map(x => `<tr><th>${x[0]}</th><td>${x[1]} of ${x[2]}</td></tr>`).join('')}</tbody></table><p class="hint">Putts count once per hole. You mark these after the shot, so treat it as a habit to watch, not proof of what cost you strokes.</p>` : '<p class="empty">Mark the shots you hadn’t committed to, and this shows whether you’re doing it less, and where it slips most.</p>';
       const cid = DB.course(DB.set.course).id, hs = Array.from({ length: 18 }, () => []), putts = [[1, 5], [6, 10], [11, 20], [21, 30], [31, 100]].map(x => ({ x, n: 0, p: 0, one: 0, exp: 0 }));
       let par = DB.course(cid).holes;
       rs.forEach(r => r.holes.forEach((h, i) => {
@@ -245,6 +262,7 @@
       return `${head('Trends')}
       <section><h2>Strokes gained per 18 holes</h2>${ds.length ? `${bars(per18(ds.slice(-5)))}<p class="hint">Your last ${plural(Math.min(5, ds.length), 'round')} with shots logged, against a tour pro.</p>` : '<p class="empty">Log shots on at least 9 holes and your strokes gained by part of the game shows up here.</p>'}</section>
       <section><h2>Good rounds and bad rounds</h2>${gb}</section>
+      ${asks() || cr.length ? `<section><h2>Commitment</h2>${cm}</section>` : ''}
       <section><h2>Hardest holes at ${esc(DB.course(cid).name)}</h2>${played.length ? `<table class="cmp"><thead><tr><th>Hole</th><td>Average</td><td>To par</td><td>Times</td></tr></thead><tbody>${played.map(([i, v, n]) => `<tr><th>${i + 1} <small>par ${par[i].par}</small></th><td>${(v + par[i].par).toFixed(1)}</td><td>${sg(v)}</td><td>${n}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">Your average on each hole shows up after your first round.</p>'}</section>
       <section><h2>Putting by distance</h2>${putts.some(b => b.n) ? `<table class="cmp"><thead><tr><th>First putt</th><td>Putts</td><td>Pro</td><td>One-putt</td></tr></thead><tbody>${putts.map(b => `<tr><th>${b.x[1] === 100 ? '31+' : b.x.join(' to ')} ft <small>(${b.n})</small></th>${b.n ? `<td>${(b.p / b.n).toFixed(2)}</td><td>${(b.exp / b.n).toFixed(2)}</td><td>${Math.round(100 * b.one / b.n)}%</td>` : '<td></td><td></td><td></td>'}</tr>`).join('')}</tbody></table>` : '<p class="empty">Average putts from each distance, next to a tour pro’s, shows up after your first round.</p>'}</section>
       <section><h2>All rounds</h2>${rs.length ? [...rs].reverse().map(roundRow).join('') : ''}${DB.posted.length ? `<details><summary>${DB.posted.length} earlier posted scores</summary><table class="cmp"><thead><tr><th>Month</th><td>Score</td><td>Differential</td></tr></thead><tbody>${[...DB.posted].reverse().map(p => `<tr><th>${month(p.m)} <small>${esc(p.course)}</small></th><td>${p.score}</td><td>${p.diff.toFixed(1)}</td></tr>`).join('')}</tbody></table></details>` : ''}${rs.length || DB.posted.length ? '' : '<p class="empty">No rounds yet.</p>'}</section>`;
@@ -253,12 +271,15 @@
     settings() {
       return `${head('Settings')}
       <section><h2>Backup</h2><p>Rounds are saved on this phone only. ${DB.set.backed ? `Last backup ${day(DB.set.backed)}.` : 'No backup yet.'}</p>${btn('backup', 'Back up to Google Drive', 'ghost wide')}${btn('restore', 'Restore from a file', 'ghost wide')}</section>
-      <section><h2>During a round</h2><label class="switch"><input type="checkbox" id="awake" ${DB.set.awake ? 'checked' : ''}><span>Keep the screen on <small>Uses more battery</small></span></label></section>
-      <section><h2>Courses</h2>${DB.courses.map(c => `<a class="row" href="#course/${esc(c.id)}"><span><b>${esc(c.name)}</b><small>${esc(c.tee)} tees, ${plural(Object.keys(c.greens).length, 'green')} saved for GPS</small></span><span>Edit</span></a>`).join('')}${btn('addcourse', 'Add a course', 'ghost wide')}</section>
+      <section><h2>During a round</h2><label class="switch"><input type="checkbox" id="awake" ${DB.set.awake ? 'checked' : ''}><span>Keep the screen on <small>Uses more battery</small></span></label>
+        <label class="switch"><input type="checkbox" id="commit" ${DB.set.commit === 0 ? '' : 'checked'}><span>Ask about commitment <small>After each hole, mark any shot you hadn’t committed to</small></span></label>
+        <label class="switch"><input type="checkbox" id="gpson" ${DB.set.gps ? 'checked' : ''}><span>GPS yardage from this phone <small>Not needed with a rangefinder or GPS watch</small></span></label>
+        ${DB.set.gps ? '<p class="hint">The first time you putt on each hole, stand near the middle of the green and tap “Save it for GPS”. From then on you get yards to that spot.</p>' : ''}</section>
+      <section><h2>Courses</h2>${DB.courses.map(c => `<a class="row" href="#course/${esc(c.id)}"><span><b>${esc(c.name)}</b><small>${esc(c.tee)} tees${DB.set.gps ? `, ${plural(Object.keys(c.greens).length, 'green')} saved for GPS` : ''}</small></span><span>Edit</span></a>`).join('')}${btn('addcourse', 'Add a course', 'ghost wide')}</section>
       <section><h2>How it works</h2>
         <p>Strokes gained compares each shot with what a PGA Tour pro averages from the same spot. If a pro averages 2.95 strokes from where you were and 1.87 from where you finished, your one shot gained 0.08.</p>
         <p><b>On the fringe?</b> Tap Fairway if it’s cut short, Rough if not.<br><b>Unplayable?</b> Tap “Water, OB or lost”, then “Didn’t hit it”, then where you dropped. That’s one penalty and no extra swing.</p>
-        <p><b>GPS yardage:</b> the first time you putt on each hole, stand near the middle of the green and tap “Save it for GPS”. From then on you get yards to that spot.</p>
+        <p><b>Commitment:</b> decide on the shot, commit to it, then swing. After the hole, tap any shot where you hadn’t committed before you swung, good result or bad. No taps means you were committed to all of them.</p>
         <p class="hint">Full swings: Mark Broadie, “Assessing Golfer Performance on the PGA TOUR.” Putting: PGA Tour averages published in Broadie’s “Every Shot Counts.” Differentials here are estimates. Your official index comes from your club.</p></section>`;
     },
 
@@ -268,12 +289,19 @@
       const f = (k, l, v, x = '') => `<label>${l}<input name="${k}" value="${esc(v ?? '')}" ${x}></label>`;
       return `${head(id === 'new' ? 'Add a course' : 'Edit course', '#settings')}<form id="cform" data-id="${esc(id)}" novalidate>
       ${f('name', 'Course name', c.name, 'autocomplete="off"')}<div class="three">${f('tee', 'Tees', c.tee, 'autocomplete="off"')}${f('rating', 'Rating', c.rating, 'inputmode="decimal"')}${f('slope', 'Slope', c.slope, 'inputmode="numeric"')}</div>
-      <table class="holes"><thead><tr><th>Hole</th><th>Par</th><th>Yards</th><th>GPS</th></tr></thead><tbody>${c.holes.map((h, i) => `<tr><th>${i + 1}</th><td><select name="p${i}" aria-label="Par, hole ${i + 1}">${[3, 4, 5, 6].map(p => `<option ${p === h.par ? 'selected' : ''}>${p}</option>`).join('')}</select></td><td><input name="y${i}" value="${h.yds}" inputmode="numeric" aria-label="Yards, hole ${i + 1}"></td><td>${c.greens[i] ? btn('forget', 'Clear', 'mini', `data-v="${i}" aria-label="Clear saved green ${i + 1}"`) : '<small>Not saved</small>'}</td></tr>`).join('')}</tbody></table>
+      <table class="holes"><thead><tr><th>Hole</th><th>Par</th><th>Yards</th>${DB.set.gps ? '<th>GPS</th>' : ''}</tr></thead><tbody>${c.holes.map((h, i) => `<tr><th>${i + 1}</th><td><select name="p${i}" aria-label="Par, hole ${i + 1}">${[3, 4, 5, 6].map(p => `<option ${p === h.par ? 'selected' : ''}>${p}</option>`).join('')}</select></td><td><input name="y${i}" value="${h.yds}" inputmode="numeric" aria-label="Yards, hole ${i + 1}"></td>${DB.set.gps ? `<td>${c.greens[i] ? btn('forget', 'Clear', 'mini', `data-v="${i}" aria-label="Clear saved green ${i + 1}"`) : '<small>Not saved</small>'}</td>` : ''}</tr>`).join('')}</tbody></table>
       <p id="ferr" class="err" role="alert"></p><button class="main">Save course</button></form>`;
     },
   };
 
-  const greenBtn = () => { const has = greens()[A().i], l = has ? 'Re-save this green’s GPS spot' : 'Standing mid-green? Save it for GPS'; return btn('savegreen', l, 'gps' + (has ? ' quiet' : ''), `id="gps" data-label="${l}"`); };
+  // A habit to notice, not proof of what costs strokes: he marks these after seeing the result
+  function commitment(r, t) {
+    if (r.cm !== 1) return '';
+    const before = DB.rounds.filter(x => x.at < r.at && x.cm === 1).map(SG.round).filter(x => x.det >= 9), holes = before.reduce((a, x) => a + x.det, 0);
+    const usual = before.length >= 3 ? before.reduce((a, x) => a + x.lapses, 0) / holes * t.det : null, xs = t.shots.filter(x => x.x);
+    return `<section><h2>Commitment</h2><p class="say">${xs.length ? `${plural(xs.length, 'shot')} you hadn’t committed to.` : 'You committed to every shot.'}${usual !== null ? ` Your usual is about ${Math.round(usual)}.` : ''}</p>${xs.length ? `<table>${xs.map(x => `<tr><th>Hole ${x.hole}</th><td>${what(x)}</td></tr>`).join('')}</table>` : ''}</section>`;
+  }
+  const greenBtn = () => { if (!DB.set.gps) return ''; const has = greens()[A().i], l = has ? 'Re-save this green’s GPS spot' : 'Standing mid-green? Save it for GPS'; return btn('savegreen', l, 'gps' + (has ? ' quiet' : ''), `id="gps" data-label="${l}"`); };
   const month = m => new Date(m + '-15T12:00').toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
   function roundRow(r) {
     const t = SG.round(r);
@@ -326,7 +354,7 @@
   /* ---------- actions ---------- */
   const openHole = () => A().holes.findIndex(h => !SG.complete(h) && (h.s.length || h.pen)); // started, not finished
   const hush = () => $('#toast').classList.remove('show');
-  const goHole = i => { hush(); gps.want = null; ui.edit = null; ui.so = false; past = []; A().i = (i + 18) % 18; DB.save('active'); draw(); scrollTo(0, 0); };
+  const goHole = i => { hush(); gps.want = null; ui.edit = null; ui.so = false; ui.nums = false; past = []; A().i = (i + 18) % 18; DB.save('active'); draw(); scrollTo(0, 0); };
   const ACT = {
     go: v => { location.hash = v; },
     start() {
@@ -336,6 +364,8 @@
     },
     lie: finish,
     pen() { mark(); buzz(25); H().pen = 1; saveHole(); },
+    lapse(v) { mark(); buzz(12); const h = H(), o = v === 'putt' ? h : h.s[+v], k = v === 'putt' ? 'px' : 'x'; if (o[k]) delete o[k]; else o[k] = 1; saveHole(); },
+    nums() { ui.nums = !ui.nums; draw(); },
     unplay() { mark(); H().pen = 2; saveHole(); },
     putts(v) { gps.want = null; mark(); buzz(20); H().pt = +v; saveHole(); },
     feet(v) { buzz(8); setDist(+v); }, minus: () => step(-1), plus: () => step(1),
@@ -345,7 +375,7 @@
     undo() {
       const a = A(), h = H(); buzz(8); let k = past.length - 1; while (k >= 0 && past[k].i !== a.i) k--;
       if (k >= 0) a.holes[a.i] = past.splice(k, 1)[0].h; // else the app was reopened: step back one entry
-      else if (h.so) delete h.so; else if (h.pen) delete h.pen; else if (h.pt) delete h.pt; else h.s.pop();
+      else if (h.so) delete h.so; else if (h.pen) delete h.pen; else if (h.pt) { delete h.pt; delete h.px; } else h.s.pop();
       ui.edit = null; sliding = null; saveHole();
     },
     son() { ui.so = true; draw(); }, soff() { ui.so = false; draw(); },
@@ -354,7 +384,12 @@
     onward() { let i = A().i; do i = (i + 1) % 18; while (SG.complete(A().holes[i])); goHole(i); },
     jump(v) { goHole(+v); location.hash = '#play'; },
     finish(v) {
-      const a = A(); if (v !== 'anyway' && openHole() >= 0) { ui.ask = true; location.hash = '#card'; draw(); scrollTo(0, 0); return; }
+      const a = A(), stop = w => { ui.ask = w; location.hash = '#card'; draw(); scrollTo(0, 0); };
+      if (v === 'anyway') ui.skip = true;
+      if (!ui.skip && openHole() >= 0) return stop('open');
+      const t = SG.round(a); if (v === 'none') a.cm = 1; if (v === 'untracked') a.cm = 0; if (t.lapses) a.cm = 1;
+      if (asks() && t.det && a.cm === undefined) return stop('commit');
+      ui.ask = ui.skip = false;
       a.f = Date.now();
       DB.rounds = DB.rounds.filter(r => r.id !== a.id).concat(a).sort((x, y) => x.at - y.at);
       if (!DB.save('rounds')) return; DB.active = null; DB.save('active'); past = []; buzz([20, 60, 20]); location.replace('#round/' + a.id);
@@ -376,17 +411,23 @@
     forget(v) { const c = DB.courses.find(x => x.id === route()[1]); if (!c) return; const g = c.greens[v]; delete c.greens[v]; DB.save('courses'); draw(); toast(`Green ${+v + 1} cleared.`, 'Undo', () => { c.greens[v] = g; DB.save('courses'); draw(); }); },
   };
 
-  let lastAct = '', lastAt = -1e9; // a double tap must not log a second shot on the screen that just appeared
+  let lastV, lastAct = '', lastAt = -1e9; // a double tap must not log a second shot on the screen that just appeared
   document.addEventListener('click', e => {
-    const b = e.target.closest('[data-act]'); if (!b) return; const act = b.dataset.act, repeat = ['plus', 'minus', 'undo'].includes(act) && act === lastAct;
+    const b = e.target.closest('[data-act]'); if (!b) return; const act = b.dataset.act, repeat = ['plus', 'minus', 'undo'].includes(act) && act === lastAct || act === 'lapse' && lastAct === 'lapse' && b.dataset.v !== lastV;
     if (!repeat && e.timeStamp - lastAt < 350) return;
-    lastAct = act; lastAt = e.timeStamp; ACT[act](b.dataset.v);
+    lastAct = act; lastV = b.dataset.v; lastAt = e.timeStamp; ACT[act](b.dataset.v);
   });
   document.addEventListener('input', e => { if (e.target.id === 'slide') { const p = pos(H(), ui.edit ?? H().s.length), d = fromSlider(+e.target.value, span(p)); e.target.setAttribute('aria-valuetext', d + (p.l === 'G' ? ' feet' : ' yards')); setDist(d, true); } });
   document.addEventListener('change', e => {
     const t = e.target;
     if (t.id === 'slide') { sliding = null; draw(); }
     if (t.id === 'course') { DB.set.course = t.value; DB.save('set'); draw(); }
+    if (t.id === 'commit') { DB.set.commit = t.checked ? 1 : 0; DB.save('set'); }
+    if (t.id === 'gpson') {
+      const off = m => { delete DB.set.gps; DB.save('set'); draw(); if (m) toast(m); };
+      if (!t.checked) off(); else if (!navigator.geolocation) off('This phone has no GPS here.');
+      else { DB.set.gps = 1; DB.save('set'); draw(); navigator.geolocation.getCurrentPosition(() => { }, e => { if (e.code === 1) off('Location is blocked for this app. Allow it in Chrome’s site settings, then try again.'); }); }
+    }
     if (t.id === 'awake') { DB.set.awake = t.checked ? 1 : 0; DB.save('set'); }
     if (t.id === 'restore' && t.files[0]) t.files[0].text().then(x => { const n = DB.restore(x); draw(); toast(n ? `${plural(n, 'round')} restored.` : 'Everything in that file is already here.'); }).catch(x => toast(x.message)).finally(() => { t.value = ''; });
   });
@@ -415,7 +456,7 @@
     if (v === 'play' && A() && document.visibilityState === 'visible') { if (DB.set.gps) gpsOn(); awake(true); gpsLabel(); } else { gpsOff(); awake(false); }
     if (k && CSS.escape) app.querySelector(`[data-act="${k}"]${kv ? `[data-v="${CSS.escape(kv)}"]` : ''}`)?.focus({ preventScroll: true });
   }
-  window.addEventListener('hashchange', () => { ui.edit = null; ui.so = false; if (route()[0] !== 'card') ui.ask = false; draw(); scrollTo(0, 0); });
+  window.addEventListener('hashchange', () => { ui.edit = null; ui.so = false; if (route()[0] !== 'card') ui.ask = ui.skip = false; draw(); scrollTo(0, 0); });
   document.addEventListener('visibilitychange', () => { if (route()[0] === 'play') draw(); });
   document.addEventListener('touchstart', () => { }, { passive: true });
   draw();

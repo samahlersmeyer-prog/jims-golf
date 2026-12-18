@@ -122,12 +122,16 @@ details summary{min-height:48px;display:flex;align-items:center;font-weight:600;
 form label{display:block;font-weight:600;margin-top:16px}form label input{margin-top:4px;font-weight:400}
 .three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
 .holes{margin-top:20px}.holes td{text-align:left}.holes td:nth-child(2){width:84px}.holes td:nth-child(3){width:96px}.holes th{width:44px}
-.switch{display:flex;align-items:center;gap:14px;min-height:52px}.switch input{width:28px;height:28px}.switch small{display:block}
+.switch{display:flex;align-items:center;gap:14px;min-height:52px}.switch input{flex:none;width:28px;height:28px}.switch small{display:block}
 #toast{position:fixed;inset:auto 14px calc(84px + env(safe-area-inset-bottom));max-width:530px;margin:0 auto;background:var(--ink);color:#fff;border-radius:12px;padding:12px 16px;display:flex;gap:12px;align-items:center;justify-content:space-between;opacity:0;visibility:hidden;transform:translateY(12px);transition:opacity var(--dur-micro) var(--ease-in),transform var(--dur-micro) var(--ease-in),visibility 0s var(--dur-micro);z-index:5}
 #toast.show{opacity:1;visibility:visible;transform:none;transition:opacity var(--dur-move) var(--ease-out),transform var(--dur-move) var(--ease-out)}
 #toast button{background:var(--green);color:var(--ink);min-height:44px}
+h3{font:600 19px/1.1 var(--head);margin:20px 0 4px}
+.marks{display:grid;gap:8px}.marks button{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;font-weight:400;font-size:16px;border:2px solid transparent}
+.marks span{min-width:0}.marks b{white-space:nowrap}.marks [aria-pressed=true]{background:#fff;border-color:var(--ink)}
+.done h2{margin:10px 0 4px}.link{background:none;padding:0;text-decoration:underline;text-underline-offset:3px;font-weight:400}
 /* over the header while playing, so it never covers a shot button */
 .play~#toast{inset:calc(6px + env(safe-area-inset-top)) 8px auto;transform:translateY(-12px)}.play~#toast.show{transform:none}
 /* short phones */
-@media (max-height:700px){.num{font-size:56px}.lie{min-height:56px}.lies .lie:nth-child(n+4){min-height:48px}.hole{padding:4px 10px}.body{padding-top:8px}.body section{margin-top:8px}.play footer{padding-top:8px;min-height:68px}}
+@media (max-height:700px){.num{font-size:56px}.lie{min-height:56px}.lies .lie:nth-child(n+4){min-height:48px}.hole{padding:4px 10px}.body{padding-top:8px}.body section{margin-top:8px}.play footer{padding-top:8px;min-height:68px}.play .big{font-size:60px}}
 @media (prefers-reduced-motion:reduce){button:active,.row:active,nav a:active{transform:none}#toast{transform:none}@keyframes pop{from{opacity:.4}}}

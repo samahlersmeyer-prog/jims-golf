@@ -34,7 +34,8 @@
   // l: tee, F fairway, R rough, B bunker, T trees, G green (d in feet), H holed
   const expected = (l, d) => l === 'H' ? 0 : l === 'G' ? interp(FEET, 1, d) : interp(YDS, COL[l], d);
 
-  // Hole record: { y?: measured tee yardage, s: [{l, d, e?: guessed distance, p?: penalty strokes}], pt?: putts, so?: score only }
+  // Hole record: { y?: measured tee yardage, s: [{l, d, e?: guessed distance, p?: penalty strokes, x?: not committed before this swing}], pt?: putts, px?: not committed on a putt, so?: score only }
+  // Round record: cm 1 = he tracked commitment that day, 0 = he said he didn't
   const last = h => h.s[h.s.length - 1];
   const complete = h => !!h && (h.so > 0 || (h.s.length > 0 && (last(h).l === 'H' || (last(h).l === 'G' && h.pt > 0))));
   const detailed = h => complete(h) && !h.so;
@@ -46,10 +47,10 @@
     const out = []; let from = { l: 'tee', d: teeYds(h, c) };
     h.s.forEach((to, i) => {
       const cat = from.l === 'tee' ? (c.par > 3 ? 'ott' : 'app') : from.d <= SHORT ? 'arg' : 'app';
-      out.push({ n: i + 1, cat, from, to, e: !!(from.e || to.e), sg: expected(from.l, from.d) - expected(to.l, to.d) - 1 - (to.p || 0) });
+      out.push({ n: i + 1, cat, from, to, e: !!(from.e || to.e), x: !!to.x, sg: expected(from.l, from.d) - expected(to.l, to.d) - 1 - (to.p || 0) });
       from = to;
     });
-    if (from.l === 'G' && h.pt) out.push({ n: out.length + 1, cat: 'putt', from, putts: h.pt, e: !!from.e, sg: expected('G', from.d) - h.pt });
+    if (from.l === 'G' && h.pt) out.push({ n: out.length + 1, cat: 'putt', from, putts: h.pt, e: !!from.e, x: !!h.px, sg: expected('G', from.d) - h.pt });
     return out;
   }
 
@@ -65,18 +66,20 @@
 
   function round(r) {
     const t = { score: 0, par: 0, played: 0, det: 0, sg: 0, cats: { ott: 0, app: 0, arg: 0, putt: 0 }, shots: [], guesses: 0,
-      fir: [0, 0], gir: [0, 0], ud: [0, 0], sand: [0, 0], pen: 0, putts: 0 };
+      fir: [0, 0], gir: [0, 0], ud: [0, 0], sand: [0, 0], pen: 0, putts: 0, dbl: 0, three: 0, soOver: 0, lapses: 0 };
     r.holes.forEach((h, i) => {
       if (!complete(h)) return;
       const c = r.course.holes[i];
       t.played++; t.score += score(h); t.par += c.par;
+      if (score(h) >= c.par + 2) t.dbl++;
+      if (h.so) t.soOver += score(h) - c.par;
       if (!detailed(h)) return;
       t.det++;
-      shots(h, c).forEach(x => { t.sg += x.sg; t.cats[x.cat] += x.sg; t.shots.push(Object.assign({ hole: i + 1 }, x)); });
+      shots(h, c).forEach(x => { t.sg += x.sg; t.cats[x.cat] += x.sg; if (x.x) t.lapses++; t.shots.push(Object.assign({ hole: i + 1 }, x)); });
       t.guesses += h.s.filter(x => x.e).length;
       const k = holeStats(h, c);
       ['fir', 'gir', 'ud', 'sand'].forEach(n => { if (k[n] !== null) { t[n][1]++; if (k[n]) t[n][0]++; } });
-      t.pen += k.pen; t.putts += k.putts;
+      t.pen += k.pen; t.putts += k.putts; if (k.putts > 2) t.three++;
     });
     return t;
   }

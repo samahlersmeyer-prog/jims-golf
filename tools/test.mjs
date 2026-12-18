@@ -36,6 +36,9 @@ assert.equal(S.shots(cases[6][2], p3).map(x => x.cat).join(), 'app,arg');
 assert.ok(!S.complete({ s: [] }) && !S.complete({ s: [s('G', 10)] }) && !S.complete({ s: [s('F', 100)] }));
 const course = { rating: 71.7, slope: 133, holes: Array(18).fill(p4) };
 const t = S.round({ course, holes: [cases[0][2], { s: [], so: 6 }, { s: [] }] });
+assert.equal(t.dbl, 1); assert.equal(t.soOver, 2); assert.equal(t.lapses, 0);
+const lapse = S.round({ course, holes: [{ s: [s('F', 150, { x: 1 }), s('G', 20)], pt: 3, px: 1 }, { s: [s('F', 100, { x: 1 })], so: 5 }] });
+assert.equal(lapse.lapses, 2); assert.equal(lapse.three, 1);
 assert.equal(t.score, 9); assert.equal(t.det, 1); assert.equal(t.played, 2);
 // differentials match the club's posted numbers on unadjusted rounds
 for (const [g, d] of [[82, 8.8], [85, 11.3], [80, 7.1], [73, 1.1], [92, 17.2], [81, 7.9], [78, 5.4], [74, 2], [88, 13.8]]) assert.equal(S.differential({ course }, { played: 18, score: g }), d);

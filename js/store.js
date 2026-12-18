@@ -30,11 +30,11 @@
         return { id: str(c?.id), name: str(c?.name) || 'Course', tee: str(c?.tee), rating: num(c?.rating, 50, 90, null), slope: num(c?.slope, 55, 155, null), holes: Array.from({ length: 18 }, (_, i) => hole(arr(c?.holes)[i])), greens };
       };
       const played = h => {
-        const o = { s: arr(h?.s).filter(x => ['tee', 'F', 'R', 'B', 'T', 'G', 'H'].includes(x?.l)).slice(0, 30).map(x => ({ l: x.l, d: num(x.d, 0, 800, 0), ...(x.e ? { e: 1 } : {}), ...(x.p ? { p: num(x.p, 1, 3, 1) } : {}) })) };
-        if (h?.pt) o.pt = num(h.pt, 1, 12, 2); if (h?.so) o.so = num(h.so, 1, 20, 5); if (h?.y) o.y = num(h.y, 30, 800, undefined); if (h?.pen) o.pen = h.pen === 2 && o.s.length ? 2 : 1;
+        const o = { s: arr(h?.s).filter(x => ['tee', 'F', 'R', 'B', 'T', 'G', 'H'].includes(x?.l)).slice(0, 30).map(x => ({ l: x.l, d: num(x.d, 0, 800, 0), ...(x.e ? { e: 1 } : {}), ...(x.p ? { p: num(x.p, 1, 3, 1) } : {}), ...(x.x ? { x: 1 } : {}) })) };
+        if (h?.pt) o.pt = num(h.pt, 1, 12, 2); if (h?.pt && h?.px) o.px = 1; if (h?.so) o.so = num(h.so, 1, 20, 5); if (h?.y) o.y = num(h.y, 30, 800, undefined); if (h?.pen) o.pen = h.pen === 2 && o.s.length ? 2 : 1;
         return o;
       };
-      const round = r => ({ id: str(r?.id), at: num(r?.at, 0, 1e14, Date.now()), f: num(r?.f, 0, 1e14, undefined), course: course(r?.course), i: num(r?.i, 0, 17, 0), holes: Array.from({ length: 18 }, (_, i) => played(arr(r?.holes)[i])) });
+      const round = r => ({ id: str(r?.id), at: num(r?.at, 0, 1e14, Date.now()), f: num(r?.f, 0, 1e14, undefined), course: course(r?.course), i: num(r?.i, 0, 17, 0), ...(r?.cm === 0 || r?.cm === 1 ? { cm: r.cm } : {}), holes: Array.from({ length: 18 }, (_, i) => played(arr(r?.holes)[i])) });
       const add = (k, items, key) => { const have = new Set(DB[k].map(key)), fresh = items.filter(x => !have.has(key(x))); DB[k] = DB[k].concat(fresh); DB.save(k); return fresh.length; };
       let n = add('rounds', arr(b.rounds).filter(r => r?.id).map(round), r => r.id);
       DB.rounds.sort((a, z) => a.at - z.at); DB.save('rounds');
