@@ -7,8 +7,8 @@
   const chestnut = { id: 'chestnut', name: 'Chestnut Hills', tee: 'White', rating: 71.7, slope: 133, holes: P.map((par, i) => ({ par, yds: Y[i], hcp: H[i] })), greens: {} };
 
   const DB = {
-    active: get('active', null), rounds: get('rounds', []), posted: get('posted', []),
-    courses: get('courses', [chestnut]), set: get('set', {}),
+    // Read again whenever this tab comes back: another tab or the installed app may have saved since
+    load() { DB.active = get('active', null); DB.rounds = get('rounds', []); DB.posted = get('posted', []); DB.courses = get('courses', [chestnut]); DB.set = get('set', {}); },
     // Returns false if the phone refuses the write, so the app can say so instead of losing data quietly.
     save(k) {
       try { localStorage.setItem('jg:' + k, JSON.stringify(DB[k])); return true; }
@@ -49,5 +49,5 @@
       return n;
     },
   };
-  window.DB = DB;
+  DB.load(); window.DB = DB;
 })();

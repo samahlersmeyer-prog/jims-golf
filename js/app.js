@@ -34,6 +34,7 @@
   }
 
   function finish(l) { // where the shot finished
+    ui.typing = false;
     const h = H();
     if (ui.edit !== null) return relabel(l);
     const from = pos(h, h.s.length); mark(); buzz(12);
@@ -56,9 +57,10 @@
     sliding = quiet ? k : null;
     if (k === 0) h.y = d; else { p.d = d; delete p.e; delete p.g; }
     DB.save('active');
-    if (quiet) { $('#num').textContent = d; $('#hint').textContent = ''; } else draw();
+    if (!quiet) return draw();
+    const n = $('#num'), s = $('#slide'); if (n) n.textContent = d; $('#hint').textContent = ''; if (s && document.activeElement !== s) s.value = toSlider(d, span(p));
   }
-  const step = dir => { const p = pos(H(), ui.edit ?? H().s.length), s = p.l === 'G' ? (p.d >= 20 ? 5 : 1) : p.d > 50 ? 5 : 1; buzz(8); setDist(p.d + dir * s); };
+  const step = (dir, quiet) => { buzz(6); setDist(pos(H(), ui.edit ?? H().s.length).d + dir, quiet); };
   // Slider is finer near the hole, where a few yards matter most
   const span = p => p.l === 'G' ? 80 : C().yds + (p.l === 'tee' ? 60 : 0); // from the card, never from the number being dragged
   const toSlider = (d, m) => Math.round(1000 * Math.pow(Math.min(1, (d - 1) / (m - 1)), 1 / 1.6));
@@ -124,8 +126,9 @@
     if (installed() || A()) return '';
     if (ui.added) return '<section class="note"><p><b>It’s on your phone.</b> Close this and open Jim’s Golf from its icon.</p></section>';
     if (installer) return `<section class="note"><p><b>Put this on your home screen</b> so it opens like an app and works with no signal.</p>${btn('install', 'Add to home screen', 'main')}</section>`;
-    const samsung = /SamsungBrowser/.test(navigator.userAgent);
-    return `<section class="note"><p><b>Put this on your home screen.</b> ${samsung ? 'Tap the 3 lines at the bottom right, then “Add page to” or “Add to”, then Home screen.' : 'In Chrome, tap the 3 dots at the top right, then Add to Home screen.'}</p><p>Don’t see that? You may be inside your email app. Copy the link and open it in Chrome.</p>${btn('copylink', 'Copy the link', 'ghost')}</section>`;
+    const ua = navigator.userAgent, apple = /iPhone|iPad/.test(ua), samsung = /SamsungBrowser/.test(ua), where = apple ? 'Safari' : 'Chrome';
+    const how = apple ? 'In Safari, tap the Share button (a square with an arrow), then Add to Home Screen.' : samsung ? 'Tap the 3 lines at the bottom right, then “Add page to” or “Add to”, then Home screen.' : 'In Chrome, tap the 3 dots at the top right, then Add to Home screen.';
+    return `<section class="note"><p><b>Put this on your home screen.</b> ${how}</p><p>Don’t see that? You may be inside another app. Copy the link and open it in ${where}.</p>${btn('copylink', 'Copy the link', 'ghost')}</section>`;
   }
 
   /* ---------- pieces ---------- */
@@ -149,9 +152,9 @@
     return `<section class="dist">
       <h2>${ui.edit !== null ? 'Fix: ' + (k ? LIE[p.l].toLowerCase() : 'tee') + ' distance' : title}</h2>
       <div class="dial">${btn('minus', '<svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg>', 'round', 'aria-label="Shorter"')}
-        <p class="num"><span id="num">${p.d}</span><small>${green ? 'ft' : 'yd'}</small></p>
+        <p class="num">${ui.typing ? `<input id="typed" inputmode="numeric" enterkeyhint="done" maxlength="3" autocomplete="off" placeholder="${p.d}" aria-label="Type the ${green ? 'feet' : 'yards'}">` : btn('type', `<span id="num">${p.d}</span>`, 'numbtn', `aria-label="${p.d} ${green ? 'feet' : 'yards'}. Tap to type it"`)}<small>${green ? 'ft' : 'yd'}</small></p>
         ${btn('plus', '<svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg>', 'round', 'aria-label="Longer"')}</div>
-      <p id="hint" class="hint">${p.e ? 'Best guess. Slide to fix it.' : p.g ? 'From your spot. Slide if it’s off.' : ''}</p>
+      <p id="hint" class="hint">${p.e ? 'Best guess. Slide, or tap the number.' : p.g ? 'From your spot. Tap the number to fix.' : ''}</p>
       <input type="range" id="slide" min="0" max="1000" value="${toSlider(p.d, m)}" aria-label="Distance to the hole" aria-valuetext="${p.d} ${green ? 'feet' : 'yards'}">
       ${green ? `<div class="feet">${[3, 6, 10, 15, 20, 30, 40, 60].map(f => btn('feet', f, '', `data-v="${f}" aria-label="${f} feet" aria-pressed="${p.d === f && !p.e}"`)).join('')}</div>` : ''}
       ${here ? btn('spot', 'Use my spot (GPS)', 'gps', 'id="gps"') : ''}</section>`;
@@ -161,15 +164,15 @@
   const what = x => x.putts ? `${plural(x.putts, 'putt')} from ${x.from.d} ft` : `${LIE[x.from.l]} ${dist(x.from)} to ${x.to.l === 'H' ? 'the hole' : LIE[x.to.l].toLowerCase()}`;
   function doneHole(h, c) {
     const n = SG.score(h), name = { '-3': 'Albatross', '-2': 'Eagle', '-1': 'Birdie', 0: 'Par', 1: 'Bogey', 2: 'Double bogey', 3: 'Triple bogey' }[n - c.par];
-    if (h.so) return `<section class="done"><p class="big">${n}</p><p>${n === 1 ? 'Hole in one' : name || toPar(n - c.par)}. Score only, so it’s left out of strokes gained.</p></section>`;
+    if (h.so) return `<section class="done"><p class="score"><span class="big">${n}</span> ${n === 1 ? 'Hole in one' : name || toPar(n - c.par)}</p><p class="hint">Score only, so it’s left out of strokes gained.</p></section>`;
     const xs = SG.shots(h, c), t = xs.reduce((a, x) => a + x.sg, 0);
-    const title = `<p class="big">${n}</p><p>${n === 1 ? 'Hole in one' : name || toPar(n - c.par)}`, mark = x => x.e ? '~ ' : '';
+    const title = `<p class="score"><span class="big">${n}</span> ${n === 1 ? 'Hole in one' : name || toPar(n - c.par)}`, mark = x => x.e ? '~ ' : '';
     const nums = `<table>${xs.map(x => `<tr><th>${mark(x)}${what(x)}</th><td class="${x.sg < -.005 ? 'neg' : 'pos'}">${sg(x.sg, 2)}</td></tr>`).join('')}</table>${xs.some(x => x.e) ? '<p class="hint">~ uses a distance the app guessed. Tap that shot at the top to fix it.</p>' : ''}`;
     // Numbers stay behind a tap while he answers, so the result doesn't color the answer
-    if (asks() && !ui.nums) return `<section class="done">${title}</p><h2>Any shot you hadn’t committed to before you swung?</h2><p class="hint">Tap it. If you committed to them all, just go on.</p>
+    if (asks() && !ui.nums) return `<section class="done">${title}</p><h2>Tap any shot you hadn’t committed to</h2><p class="hint">Before you swung. None? Just go on.</p>
       <div class="marks">${xs.map((x, i) => btn('lapse', `<span>${what(x)}</span><b>${x.x ? 'Not committed' : ''}</b>`, '', `data-v="${x.putts ? 'putt' : i}" aria-pressed="${x.x}"`)).join('')}</div>
       ${btn('nums', 'Show strokes gained', 'link')}</section>`;
-    return `<section class="done">${title}, <b>${sg(t)}</b> strokes against a tour pro</p>${nums}${asks() ? btn('nums', 'Back to commitment', 'link') : ''}</section>`;
+    return `<section class="done">${title}</p><p><b>${sg(t)}</b> strokes against a tour pro</p>${nums}${asks() ? btn('nums', 'Back to commitment', 'link') : ''}</section>`;
   }
 
   /* ---------- screens ---------- */
@@ -193,7 +196,7 @@
       const ic = d => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
       const top = `<header class="hole"><a class="side" href="#home">${ic('M4 11l8-7 8 7v9h-5v-6H9v6H4z')}Home</a>
         ${btn('prev', ic('M15 5l-7 7 7 7'), 'round', 'aria-label="Previous hole"')}
-        <div><h1>Hole ${a.i + 1}</h1><p>Par ${c.par}, ${SG.teeYds(h, c)} yd${c.hcp ? `, hcp ${c.hcp}` : ''}</p><p class="tot">${t.played ? `${toPar(t.score - t.par)} through ${t.played}` : 'First hole'}</p></div>
+        <div><h1>Hole ${a.i + 1}</h1><p>Par ${c.par}, ${SG.teeYds(h, c)} yd</p><p class="tot">${t.played ? `${toPar(t.score - t.par)} through ${t.played}` : 'No score yet'}</p></div>
         ${btn('next', ic('M9 5l7 7-7 7'), 'round', 'aria-label="Next hole"')}
         <a class="side" href="#card">${ic('M5 4h14v16H5zM5 10h14M12 4v16')}Card</a></header>`;
       let body, foot;
@@ -232,7 +235,7 @@
       return `${head('Scorecard', '#play', `Back to hole ${a.i + 1}`)}${o >= 0 ? `<section class="note"><p><b>Hole ${o + 1} isn’t finished.</b> Add the putts or a score, or it won’t count in this round.</p>${btn('jump', `Go to hole ${o + 1}`, 'main', `data-v="${o}"`)}${btn('finish', 'Finish without it', 'ghost wide', 'data-v="anyway"')}</section>` : ''}${q ? `<section class="note"><p><b>You didn’t mark any shots today.</b> Were you committed to every one?</p>${btn('finish', 'Yes, every shot', 'main', 'data-v="none"')}${btn('finish', 'I didn’t keep track', 'ghost wide', 'data-v="untracked"')}</section>` : ''}<p class="sub">${esc(a.course.name)}. Tap a hole to open it.</p>${grid(a, true)}
       <p class="sub">${t.played ? `${t.score} strokes, ${toPar(t.score - t.par)} through ${t.played}` : 'No holes finished yet.'}</p>
       ${t.played ? btn('finish', t.played < 18 ? `Finish with ${plural(t.played, 'hole')}` : 'Finish round', 'main') : ''}
-      <p class="apart">${btn('toss', 'Throw this round away', 'danger')}</p>`;
+      <p class="apart">${btn('toss', DB.rounds.some(r => r.id === a.id) ? 'Discard these changes' : 'Throw this round away', 'danger')}</p>`;
     },
 
     round(id) {
@@ -242,7 +245,7 @@
       const self = usual ? `<section><h2>Against your usual</h2>${bars(SG.CATS.map(([k, n]) => [n, t.cats[k] - usual[k] * t.det]))}</section>` : `<p class="empty">After 5 rounds with shots logged, you’ll also see each round against your own usual.</p>`;
       const ratio = x => x[1] ? `${x[0]} of ${x[1]}` : 'None';
       const shot = x => `<tr><th>Hole ${x.hole}: ${x.putts ? `${plural(x.putts, 'putt')} from ${x.from.d} ft` : `${LIE[x.from.l].toLowerCase()} ${dist(x.from)} to ${x.to.l === 'H' ? 'the hole' : `${LIE[x.to.l].toLowerCase()} ${dist(x.to)}`}${x.to.p ? ', penalty' : ''}`}</th><td class="${x.sg < 0 ? 'neg' : 'pos'}">${sg(x.sg, 2)}</td></tr>`;
-      return `${head(day(r.at), '#home')}
+      return `${head(day(r.at), ui.from || '#home')}
       <section class="result"><p class="big">${t.score}</p><p><b>${toPar(t.score - t.par)}</b> on ${plural(t.played, 'hole')} at ${esc(r.course.name)}${d !== null ? `<br>Differential about ${d < 0 ? '+' + -d : d}` : ''}</p></section>
       ${t.det ? `<p class="say">${sentence(t, usual)}</p>
       ${usual ? self + pro : pro + self}
@@ -293,7 +296,7 @@
 
     settings() {
       return `${head('Settings')}
-      <section><h2>Backup</h2><p>Rounds are saved on this phone only. ${DB.set.backed ? `Last backup ${day(DB.set.backed)}.` : 'No backup yet.'}</p>${btn('backup', 'Back up to Google Drive', 'ghost wide')}${btn('restore', 'Restore from a file', 'ghost wide')}</section>
+      <section><h2>Backup</h2><p>Rounds are saved on this phone only. ${DB.set.backed ? `Last backup ${day(DB.set.backed)}.` : 'No backup yet.'}</p>${btn('backup', 'Back up', 'ghost wide')}<p class="hint">Pick Google Drive (or email it to yourself) on the next screen.</p>${btn('restore', 'Restore from a file', 'ghost wide')}</section>
       <section><h2>During a round</h2><label class="switch"><input type="checkbox" id="awake" ${DB.set.awake ? 'checked' : ''}><span>Keep the screen on <small>Uses more battery</small></span></label>
         <label class="switch"><input type="checkbox" id="commit" ${DB.set.commit === 0 ? '' : 'checked'}><span>Ask about commitment <small>After each hole, mark any shot you hadn’t committed to</small></span></label>
         <label class="switch"><input type="checkbox" id="gpson" ${DB.set.gps ? 'checked' : ''}><span>GPS yardage from this phone <small>Fills in the yards when you’re at your ball</small></span></label>
@@ -313,7 +316,7 @@
       return `${head(id === 'new' ? 'Add a course' : 'Edit course', '#settings')}<form id="cform" data-id="${esc(id)}" novalidate>
       ${f('name', 'Course name', c.name, 'autocomplete="off"')}<div class="three">${f('tee', 'Tees', c.tee, 'autocomplete="off"')}${f('rating', 'Rating', c.rating, 'inputmode="decimal"')}${f('slope', 'Slope', c.slope, 'inputmode="numeric"')}</div>
       <table class="holes"><thead><tr><th>Hole</th><th>Par</th><th>Yards</th>${DB.set.gps ? '<th>GPS</th>' : ''}</tr></thead><tbody>${c.holes.map((h, i) => `<tr><th>${i + 1}</th><td><select name="p${i}" aria-label="Par, hole ${i + 1}">${[3, 4, 5, 6].map(p => `<option ${p === h.par ? 'selected' : ''}>${p}</option>`).join('')}</select></td><td><input name="y${i}" value="${h.yds}" inputmode="numeric" aria-label="Yards, hole ${i + 1}"></td>${DB.set.gps ? `<td>${c.greens[i] ? btn('forget', 'Clear', 'mini', `data-v="${i}" aria-label="Clear saved green ${i + 1}"`) : '<small>Not saved</small>'}</td>` : ''}</tr>`).join('')}</tbody></table>
-      <p id="ferr" class="err" role="alert"></p><button class="main">Save course</button></form>`;
+      <p id="ferr" class="err" role="alert"></p><button class="main">Save course</button></form>${id !== 'new' && DB.courses.length > 1 ? `<p class="apart">${btn('delcourse', 'Delete course', 'danger', `data-v="${esc(id)}"`)}</p>` : ''}`;
     },
   };
 
@@ -377,7 +380,7 @@
   /* ---------- actions ---------- */
   const openHole = () => A().holes.findIndex(h => !SG.complete(h) && (h.s.length || h.pen)); // started, not finished
   const hush = () => $('#toast').classList.remove('show');
-  const goHole = i => { hush(); gps.want = null; ui.edit = null; ui.so = false; ui.nums = false; past = []; A().i = (i + 18) % 18; DB.save('active'); draw(); scrollTo(0, 0); };
+  const goHole = i => { hush(); gps.want = null; ui.edit = null; ui.so = ui.nums = ui.typing = false; past = []; A().i = (i + 18) % 18; DB.save('active'); draw(); scrollTo(0, 0); };
   const ACT = {
     go: v => { location.hash = v; },
     start() {
@@ -390,21 +393,22 @@
     lapse(v) { mark(); buzz(12); const h = H(), o = v === 'putt' ? h : h.s[+v], k = v === 'putt' ? 'px' : 'x'; if (o[k]) delete o[k]; else o[k] = 1; saveHole(); },
     nums() { ui.nums = !ui.nums; draw(); },
     unplay() { mark(); H().pen = 2; saveHole(); },
-    putts(v) { gps.want = null; mark(); buzz(20); H().pt = +v; saveHole(); },
-    feet(v) { buzz(8); setDist(+v); }, minus: () => step(-1), plus: () => step(1),
+    putts(v) { gps.want = null; ui.typing = false; mark(); buzz(20); H().pt = +v; saveHole(); },
+    feet(v) { ui.typing = false; buzz(8); setDist(+v); }, minus: () => step(-1), plus: () => step(1),
+    type() { ui.typing = true; draw(); $('#typed')?.focus(); },
     spot: useSpot, savegreen: saveGreen,
-    edit(v) { const k = +v; ui.edit = ui.edit === k || (k === H().s.length && !SG.complete(H()) && k === 0) ? null : k; sliding = null; draw(); },
-    editdone() { ui.edit = null; draw(); },
+    edit(v) { const k = +v; ui.edit = ui.edit === k || (k === H().s.length && !SG.complete(H()) && k === 0) ? null : k; sliding = null; ui.typing = false; draw(); },
+    editdone() { ui.edit = null; ui.typing = false; draw(); },
     undo() {
       const a = A(), h = H(); buzz(8); let k = past.length - 1; while (k >= 0 && past[k].i !== a.i) k--;
       if (k >= 0) a.holes[a.i] = past.splice(k, 1)[0].h; // else the app was reopened: step back one entry
       else if (h.so) delete h.so; else if (h.pen) delete h.pen; else if (h.pt) { delete h.pt; delete h.px; } else h.s.pop();
-      ui.edit = null; sliding = null; saveHole();
+      ui.edit = null; sliding = null; ui.typing = false; saveHole();
     },
     son() { ui.so = true; draw(); }, soff() { ui.so = false; draw(); },
     so(v) { mark(); buzz(20); ui.so = false; H().so = +v; saveHole(); },
-    prev: () => goHole(A().i - 1), next: () => goHole(A().i + 1),
-    onward() { let i = A().i; do i = (i + 1) % 18; while (SG.complete(A().holes[i])); goHole(i); },
+    prev: () => { ui.dir = -1; goHole(A().i - 1); }, next: () => { ui.dir = 1; goHole(A().i + 1); },
+    onward() { let i = A().i; ui.dir = 1; do i = (i + 1) % 18; while (SG.complete(A().holes[i])); goHole(i); },
     jump(v) { goHole(+v); location.hash = '#play'; },
     finish(v) {
       const a = A(), stop = w => { ui.ask = w; location.hash = '#card'; draw(); scrollTo(0, 0); };
@@ -412,37 +416,47 @@
       if (!ui.skip && openHole() >= 0) return stop('open');
       const t = SG.round(a); if (v === 'none') a.cm = 1; if (v === 'untracked') a.cm = 0; if (t.lapses) a.cm = 1;
       if (asks() && t.det && a.cm === undefined) return stop('commit');
-      ui.ask = ui.skip = false;
+      ui.ask = ui.skip = false; ui.fresh = a.id;
       a.f = Date.now();
       DB.rounds = DB.rounds.filter(r => r.id !== a.id).concat(a).sort((x, y) => x.at - y.at);
       if (!DB.save('rounds')) return; DB.active = null; DB.save('active'); past = []; buzz([20, 60, 20]); location.replace('#round/' + a.id);
     },
-    toss() { const a = A(); DB.active = null; DB.save('active'); location.replace('#home'); toast('Round thrown away.', 'Undo', () => { DB.active = a; DB.save('active'); draw(); }); },
+    toss() { const a = A(); DB.active = null; DB.save('active'); location.replace('#home'); toast(DB.rounds.some(r => r.id === a.id) ? 'Changes discarded. The saved round is untouched.' : 'Round thrown away.', 'Undo', () => { DB.active = a; DB.save('active'); draw(); }); },
     reopen(v) { DB.active = clone(DB.rounds.find(r => r.id === v)); DB.save('active'); past = []; location.hash = '#card'; },
     del(v) { const r = DB.rounds.find(x => x.id === v); DB.rounds = DB.rounds.filter(x => x.id !== v); DB.save('rounds'); location.replace('#home'); toast('Round deleted.', 'Undo', () => { DB.rounds = DB.rounds.concat(r).sort((x, y) => x.at - y.at); DB.save('rounds'); draw(); }); },
     toast() { $('#toast').classList.remove('show'); tf?.(); },
     async backup() {
       const name = `jims-golf-backup-${new Date().toLocaleDateString('en-CA')}.txt`, file = new File([DB.backup()], name, { type: 'text/plain' });
-      try {
-        if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: name });
-        else { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
-      } catch (e) { if (e.name !== 'AbortError') toast('The backup didn’t go through. Try again.'); return; }
-      DB.set.backed = Date.now(); DB.save('set'); draw(); toast('Backup made.');
+      const save = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+      let msg = 'Backed up.';
+      try { if (!navigator.canShare?.({ files: [file] })) throw 0; await navigator.share({ files: [file], title: name }); }
+      catch (e) { if (e?.name === 'AbortError') return; save(); msg = 'Saved to this phone’s Downloads. Copy it to Google Drive to be safe.'; }
+      DB.set.backed = Date.now(); DB.save('set'); draw(); toast(msg);
     },
     async install() { const p = installer; if (!p) return; installer = null; p.prompt(); await p.userChoice.catch(() => { }); draw(); },
-    async copylink() { const u = location.href.split('#')[0]; try { await navigator.clipboard.writeText(u); toast('Link copied. Open Chrome and paste it at the top.'); } catch { toast(u); } },
+    async copylink() { const u = location.href.split('#')[0]; try { await navigator.clipboard.writeText(u); toast('Link copied. Open your browser and paste it at the top.'); } catch { toast(u); } },
     restore: () => $('#restore').click(),
+    delcourse(v) { const i = DB.courses.findIndex(c => c.id === v), [c] = DB.courses.splice(i, 1); DB.save('courses'); location.replace('#settings'); toast('Course deleted. Its rounds are still here.', 'Undo', () => { DB.courses.splice(i, 0, c); DB.save('courses'); draw(); }); },
     addcourse() { ui.newCourse = null; location.hash = '#course/new'; },
     forget(v) { const c = DB.courses.find(x => x.id === route()[1]); if (!c) return; const g = c.greens[v]; delete c.greens[v]; DB.save('courses'); draw(); toast(`Green ${+v + 1} cleared.`, 'Undo', () => { c.greens[v] = g; DB.save('courses'); draw(); }); },
   };
 
   let lastV, lastAct = '', lastAt = -1e9; // a double tap must not log a second shot on the screen that just appeared
   document.addEventListener('click', e => {
-    const b = e.target.closest('[data-act]'); if (!b) return; const act = b.dataset.act, repeat = ['plus', 'minus', 'undo'].includes(act) && act === lastAct || act === 'lapse' && lastAct === 'lapse' && b.dataset.v !== lastV;
-    if (!repeat && e.timeStamp - lastAt < 350) return;
+    const b = e.target.closest('[data-act]'); if (e.target.closest('#toast')) $('#toast').classList.remove('show'); if (!b) return; const act = b.dataset.act, repeat = ['plus', 'minus', 'undo'].includes(act) && act === lastAct || act === 'lapse' && lastAct === 'lapse' && b.dataset.v !== lastV;
+    if (!repeat && e.timeStamp - lastAt < 350 || ['plus', 'minus'].includes(act) && e.timeStamp - heldAt < 120) return;
     lastAct = act; lastV = b.dataset.v; lastAt = e.timeStamp; ACT[act](b.dataset.v);
   });
-  document.addEventListener('input', e => { if (e.target.id === 'slide') { const p = pos(H(), ui.edit ?? H().s.length), d = fromSlider(+e.target.value, span(p)); e.target.setAttribute('aria-valuetext', d + (p.l === 'G' ? ' feet' : ' yards')); setDist(d, true); } });
+  document.addEventListener('input', e => { if (e.target.id === 'slide') { const p = pos(H(), ui.edit ?? H().s.length), d = fromSlider(+e.target.value, span(p)); e.target.setAttribute('aria-valuetext', d + (p.l === 'G' ? ' feet' : ' yards')); if (Math.trunc(d / 10) !== ui.tick) { ui.tick = Math.trunc(d / 10); buzz(4); } setDist(d, true); }
+    if (e.target.id === 'typed') { const n = +e.target.value.replace(/\D/g, ''); if (n > 0) setDist(n, true); }
+  });
+  document.addEventListener('keydown', e => { if (e.target.id === 'typed' && e.key === 'Enter') { ui.typing = false; sliding = null; draw(); } });
+  document.addEventListener('focusout', e => { if (e.target.id === 'typed') { ui.typing = false; sliding = null; } }); // no redraw here: it would swallow the tap that closed the keyboard
+  // Hold + or − to run; one Undo takes the whole run back
+  let hold, heldAt = -1e9;
+  const letGo = e => { clearInterval(hold?.t); if (hold?.ran) { heldAt = e.timeStamp; sliding = null; draw(); } hold = null; };
+  document.addEventListener('pointerdown', e => { const b = e.target.closest('[data-act=plus],[data-act=minus]'); if (!b) return; const dir = b.dataset.act === 'plus' ? 1 : -1, h = hold = { ran: false }; h.t = setTimeout(() => { h.ran = true; h.t = setInterval(() => step(dir, true), 70); }, 380); });
+  ['pointerup', 'pointercancel'].forEach(n => document.addEventListener(n, letGo));
   document.addEventListener('change', e => {
     const t = e.target;
     if (t.id === 'slide') { sliding = null; draw(); }
@@ -472,18 +486,45 @@
 
   /* ---------- router ---------- */
   const route = () => (location.hash.slice(1) || 'home').split('/');
+  const TABS = [['home', 'Home', 'M4 11l8-7 8 7v9h-5v-6H9v6H4z'], ['trends', 'Trends', 'M4 19V5M4 19h16M8 15l4-5 3 3 5-7'], ['settings', 'Settings', 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4']];
+  $('#nav').innerHTML = TABS.map(([h, l, d]) => `<a href="#${h}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg>${l}</a>`).join('');
+  let was = {};
   function draw() {
-    const [name, arg] = route(), v = V[name] ? name : 'home', k = document.activeElement?.dataset?.act, kv = document.activeElement?.dataset?.v;
-    app.innerHTML = V[v](arg); app.className = v;
-    const tab = v === 'round' || v === 'card' || v === 'home' ? 'home' : v === 'course' ? 'settings' : v;
+    const [name, arg] = route(), v = V[name] ? name : 'home', f = document.activeElement, k = f?.dataset?.act, kv = f?.dataset?.v, html = V[v](arg);
+    const h = v === 'play' && A() ? H() : null, now = { view: v + (arg || ''), hole: h && A().i, step: h && [h.s.length, h.pen, h.so, h.pt, ui.edit, ui.so, ui.nums].join(), n: h && h.s.length };
+    const same = now.view === was.view && now.hole === was.hole, still = same && now.step === was.step, top = still ? $('.body')?.scrollTop : 0;
+    app.innerHTML = html;
+    // Motion only when something changed: a redraw of the same step must not replay it or move the page
+    app.className = [v, still || was.view === undefined ? '' : same ? 'stepped' : now.view === was.view ? (ui.dir < 0 ? 'go-back' : 'go-fwd') : 'came', v === 'round' && ui.fresh === arg ? 'fresh' : ''].join(' ').trim();
+    const b = $('.body'), trail = $('.trail'); if (b && top) b.scrollTop = top;
+    if (trail) { const on = trail.querySelector('.on'); trail.scrollLeft = on ? on.offsetLeft - 40 : trail.scrollWidth; if (same && now.n > was.n) trail.querySelector('li:last-child .chip')?.classList.add('pulse'); }
+    was = now; if (v === 'round') ui.fresh = null;
+    const tab = v === 'round' ? (ui.from || '#home').slice(1) : v === 'card' ? 'home' : v === 'course' ? 'settings' : v;
     $('#nav').hidden = v === 'play';
-    $('#nav').innerHTML = [['home', 'Home', 'M4 11l8-7 8 7v9h-5v-6H9v6H4z'], ['trends', 'Trends', 'M4 19V5M4 19h16M8 15l4-5 3 3 5-7'], ['settings', 'Settings', 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4']].map(([h, l, d]) => `<a href="#${h}" ${tab === h ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24"><path d="${d}"/></svg>${l}</a>`).join('');
+    document.querySelectorAll('#nav a').forEach((a, i) => TABS[i][0] === tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
     if (v === 'play' && A() && document.visibilityState === 'visible') { if (DB.set.gps) gpsOn(); awake(true); gpsLabel(); } else { gpsOff(); awake(false); }
     if (k && CSS.escape) app.querySelector(`[data-act="${k}"]${kv ? `[data-v="${CSS.escape(kv)}"]` : ''}`)?.focus({ preventScroll: true });
   }
-  window.addEventListener('hashchange', () => { ui.edit = null; ui.so = false; if (route()[0] !== 'card') ui.ask = ui.skip = false; draw(); scrollTo(0, 0); });
-  document.addEventListener('visibilitychange', () => { if (route()[0] === 'play') draw(); });
+  history.scrollRestoration = 'manual';
+  const spots = {};
+  window.addEventListener('hashchange', e => {
+    const old = new URL(e.oldURL).hash.slice(1) || 'home', [to] = route(), from = old.split('/')[0]; spots[old] = scrollY;
+    if (to === 'round') { if (from === 'trends' || from === 'home') ui.from = '#' + from; else if (from === 'card') ui.from = '#home'; }
+    if (refresh()) return;
+    ui.edit = null; ui.so = ui.typing = false; if (to !== 'card') ui.ask = ui.skip = false;
+    draw(); scrollTo(0, ['round', 'course'].includes(from) ? spots[to] || 0 : 0); // back to a list lands where he left it
+  });
+  const reread = () => { if (route()[0] === 'course' || ui.typing) return; DB.load(); draw(); };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reread(); else if (route()[0] === 'play') draw(); });
+  window.addEventListener('storage', reread);
   document.addEventListener('touchstart', () => { }, { passive: true });
+  // New version: take it between screens, never in the middle of a hole or a form
+  let stale = false;
+  const refresh = () => { if (!stale || ['play', 'course'].includes(route()[0])) return false; location.reload(); return true; };
   draw();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+  if ('serviceWorker' in navigator) {
+    const sw = navigator.serviceWorker; let had = !!sw.controller;
+    sw.addEventListener('controllerchange', () => { if (had) { stale = true; if (performance.now() < 8000) refresh(); } had = true; });
+    sw.register('sw.js').then(g => document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') g.update().catch(() => { }); })).catch(() => { });
+  }
 })();
