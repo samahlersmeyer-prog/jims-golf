@@ -40,7 +40,7 @@
     if (h.pen === 2) { const p = SG.last(h); p.l = l; p.p = (p.p || 0) + 1; delete h.pen; return saveHole(); } // unplayable: the last shot ends at the drop
     if (l === 'same') h.s.push({ l: from.l, d: from.d, ...(from.e ? { e: 1 } : {}), p: 1 });
     else h.s.push(l === 'H' ? { l, d: 0 } : { l, d: guess(from, l), e: 1, ...(h.pen ? { p: 1 } : {}) });
-    delete h.pen; saveHole();
+    delete h.pen; saveHole(); if (l !== 'same') autoSpot(from, SG.last(h));
   }
   function relabel(l) {
     const h = H(), p = h.s[ui.edit - 1]; mark(); buzz(12);
@@ -54,7 +54,7 @@
     d = Math.min(top, Math.max(1, Math.round(d)));
     if (!quiet || sliding !== k) mark();
     sliding = quiet ? k : null;
-    if (k === 0) h.y = d; else { p.d = d; delete p.e; }
+    if (k === 0) h.y = d; else { p.d = d; delete p.e; delete p.g; }
     DB.save('active');
     if (quiet) { $('#num').textContent = d; $('#hint').textContent = ''; } else draw();
   }
@@ -75,15 +75,16 @@
       if (gps.want && fresh()) { const f = gps.want; gps.want = null; f(); } else gpsLabel();
     }, e => {
       gps.err = e.code === 1 ? 'Location is off for this app. Turn it on in Chrome’s site settings, or use the slider.' : 'No GPS signal yet. Use the slider for now.';
-      const asked = !!gps.want; gps.want = null; if (e.code === 1) { gpsOff(); delete DB.set.gps; DB.save('set'); } gpsLabel(asked); // stay quiet unless he tapped the button
+      const asked = !!gps.want && !gps.auto; gps.want = null; if (e.code === 1) { gpsOff(); delete DB.set.gps; DB.save('set'); } gpsLabel(asked); // stay quiet unless he tapped the button
     }, { enableHighAccuracy: true, maximumAge: 4000, timeout: 20000 });
   }
   const gpsOff = () => { if (gps.id !== null) navigator.geolocation.clearWatch(gps.id); gps.id = null; gps.fix = null; gps.want = null; };
-  const fresh = () => gps.fix && Date.now() - gps.fix.t < 15000 && gps.fix.acc <= 20;
-  function whenFixed(f) {
+  const fresh = (ms = 15000) => gps.fix && Date.now() - gps.fix.t < ms && gps.fix.acc <= 20;
+  function whenFixed(f, auto) {
+    gps.auto = auto; if (!fresh(auto ? 5000 : 15000)) gpsOff(); // a still phone may stop reporting, and he may have walked: ask again
     gpsOn(); if (fresh()) return f();
     const at = A().i + ':' + H().s.length; const w = gps.want = () => { if (A() && location.hash === '#play' && at === A().i + ':' + H().s.length) f(); };
-    setTimeout(() => { if (gps.want === w) { gps.want = null; gpsLabel(); toast('GPS is weak here. Try again, or use the slider.'); } }, 12000);
+    setTimeout(() => { if (gps.want === w) { gps.want = null; gpsLabel(); if (!auto) toast('GPS is weak here. Try again, or use the slider.'); } }, 12000);
     gpsLabel();
   }
   const myYards = () => SG.yards(gps.fix, greens()[A().i]);
@@ -95,6 +96,11 @@
   }
   function useSpot() {
     whenFixed(() => { const d = myYards(); if (d > 700) return toast('You’re too far from this green. Check the hole number.'); buzz(20); setDist(d); });
+  }
+  // Only fills in over the app's own guess, and only if it fits the shot (he may be logging late, from the cart)
+  function autoSpot(from, p) {
+    if (!DB.set.gps || !greens()[A().i] || !'FRBT'.includes(p.l)) return;
+    whenFixed(() => { const d = myYards(), went = from.d - d; if (!p.e || d < 1 || went < -20 || went > 350) return gpsLabel(); p.d = d; delete p.e; p.g = 1; DB.save('active'); buzz(20); draw(); }, true);
   }
   function saveGreen() {
     whenFixed(() => {
@@ -111,7 +117,7 @@
 
   /* ---------- pieces ---------- */
   const btn = (act, label, cls = '', extra = '') => `<button type="button" class="${cls}" data-act="${act}" ${extra}>${label}</button>`;
-  const head = (title, back) => `<header class="top">${back ? `<a class="back" href="${back}">Back</a>` : ''}<h1>${title}</h1></header>`;
+  const head = (title, back, label = 'Back') => `<header class="top">${back ? `<a class="back" href="${back}">${label}</a>` : ''}<h1>${title}</h1></header>`;
   const lies = (list, on) => `<div class="lies">${list.map(l => btn('lie', LIE[l], 'lie l' + l, `data-v="${l}" aria-pressed="${on === l}"`)).join('')}</div>`;
 
   function trail(h) {
@@ -132,7 +138,7 @@
       <div class="dial">${btn('minus', '<svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg>', 'round', 'aria-label="Shorter"')}
         <p class="num"><span id="num">${p.d}</span><small>${green ? 'ft' : 'yd'}</small></p>
         ${btn('plus', '<svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg>', 'round', 'aria-label="Longer"')}</div>
-      <p id="hint" class="hint">${p.e ? 'Best guess. Slide to fix it.' : ''}</p>
+      <p id="hint" class="hint">${p.e ? 'Best guess. Slide to fix it.' : p.g ? 'From your spot. Slide if it’s off.' : ''}</p>
       <input type="range" id="slide" min="0" max="1000" value="${toSlider(p.d, m)}" aria-label="Distance to the hole" aria-valuetext="${p.d} ${green ? 'feet' : 'yards'}">
       ${green ? `<div class="feet">${[3, 6, 10, 15, 20, 30, 40, 60].map(f => btn('feet', f, '', `data-v="${f}" aria-label="${f} feet" aria-pressed="${p.d === f && !p.e}"`)).join('')}</div>` : ''}
       ${here ? btn('spot', 'Use my spot (GPS)', 'gps', 'id="gps"') : ''}</section>`;
@@ -159,20 +165,23 @@
       const a = A(), last = DB.rounds.at(-1), hist = history_();
       const t = a && SG.round(a), unsaved = DB.rounds.filter(r => (r.f || r.at) > (DB.set.backed || 0)).length;
       return `${head('Jim’s Golf')}
-      ${a ? `<section class="hero"><h2>Round in progress</h2><p class="sub">${esc(a.course.name)}, ${t.played ? `${toPar(t.score - t.par)} through ${t.played}` : 'not started'}</p>${btn('go', `Keep going on hole ${a.i + 1}`, 'main', 'data-v="#play"')}</section>`
+      ${a ? `<section class="hero"><h2>Round in progress</h2><p class="sub">${esc(a.course.name)}, ${t.played ? `${toPar(t.score - t.par)} through ${t.played}` : 'just started'}</p>${btn('go', `Keep going on hole ${a.i + 1}`, 'main', 'data-v="#play"')}${btn('go', 'End this round', 'link', 'data-v="#card"')}</section>`
         : `<section class="hero"><h2>${esc(DB.course(DB.set.course).name)}</h2><p class="sub">${esc(DB.course(DB.set.course).tee)} tees, ${DB.course(DB.set.course).holes.reduce((s, h) => s + h.yds, 0).toLocaleString()} yards</p>${btn('start', 'Start round', 'main')}
           ${DB.courses.length > 1 ? `<label class="pick">Course <select id="course">${DB.courses.map(c => `<option value="${esc(c.id)}" ${c.id === DB.course(DB.set.course).id ? 'selected' : ''}>${esc(c.name)} (${esc(c.tee)})</option>`).join('')}</select></label>` : ''}</section>`}
       ${last ? `<section><h2>Last round</h2>${roundRow(last)}</section>` : `<section><h2>Last round</h2><p class="empty">Finish a round and you’ll see where you gained and lost strokes here.</p></section>`}
       ${unsaved ? `<section class="note"><p><b>${plural(unsaved, 'round')} not backed up.</b> Send a copy to Google Drive so a lost phone doesn’t lose them.</p>${btn('backup', 'Back up now', 'ghost')}</section>` : ''}
-      <section><h2>Handicap differentials</h2>${hist.length > 1 ? lineChart(hist) : '<p class="empty">Your trend starts after two full rounds. To load past scores, go to Settings and tap Restore.</p>'}</section>`;
+      <section><h2>Handicap differentials</h2>${hist.length > 1 ? lineChart(hist) : `<p class="empty">Your trend starts after two full rounds.</p>${btn('restore', 'Load my past scores', 'ghost')}<p class="hint">Pick the scores file you were sent, once it’s downloaded to this phone.</p>`}</section>`;
     },
 
     play() {
       if (!A()) { location.replace('#home'); return ''; }
       const a = A(), h = H(), c = C(), t = SG.round(a), done = SG.complete(h), n = h.s.length, k = ui.edit ?? n, p = pos(h, k);
-      const top = `<header class="hole">${btn('prev', '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>', 'round', `aria-label="Previous hole"`)}
-        <a href="#card" aria-label="Hole ${a.i + 1}. Open scorecard"><h1>Hole ${a.i + 1}</h1><p>Par ${c.par}, ${SG.teeYds(h, c)} yd${c.hcp ? `, hcp ${c.hcp}` : ''}</p><p class="tot">${t.played ? `${toPar(t.score - t.par)} through ${t.played}` : 'Scorecard'}</p></a>
-        ${btn('next', '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>', 'round', `aria-label="Next hole"`)}</header>`;
+      const ic = d => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
+      const top = `<header class="hole"><a class="side" href="#home">${ic('M4 11l8-7 8 7v9h-5v-6H9v6H4z')}Home</a>
+        ${btn('prev', ic('M15 5l-7 7 7 7'), 'round', 'aria-label="Previous hole"')}
+        <div><h1>Hole ${a.i + 1}</h1><p>Par ${c.par}, ${SG.teeYds(h, c)} yd${c.hcp ? `, hcp ${c.hcp}` : ''}</p><p class="tot">${t.played ? `${toPar(t.score - t.par)} through ${t.played}` : 'First hole'}</p></div>
+        ${btn('next', ic('M9 5l7 7-7 7'), 'round', 'aria-label="Next hole"')}
+        <a class="side" href="#card">${ic('M5 4h14v16H5zM5 10h14M12 4v16')}Card</a></header>`;
       let body, foot;
       const undo = btn('undo', 'Undo', 'ghost', past.some(x => x.i === a.i) || n || h.so || h.pen ? '' : 'hidden');
       const scoreOnly = btn('son', 'Score only', 'ghost');
@@ -206,7 +215,7 @@
       if (!A()) { location.replace('#home'); return ''; }
       const a = A(), t = SG.round(a);
       const o = ui.ask === 'open' ? openHole() : -1, q = ui.ask === 'commit';
-      return `${head('Scorecard', '#play')}${o >= 0 ? `<section class="note"><p><b>Hole ${o + 1} isn’t finished.</b> Add the putts or a score, or it won’t count in this round.</p>${btn('jump', `Go to hole ${o + 1}`, 'main', `data-v="${o}"`)}${btn('finish', 'Finish without it', 'ghost wide', 'data-v="anyway"')}</section>` : ''}${q ? `<section class="note"><p><b>You didn’t mark any shots today.</b> Were you committed to every one?</p>${btn('finish', 'Yes, every shot', 'main', 'data-v="none"')}${btn('finish', 'I didn’t keep track', 'ghost wide', 'data-v="untracked"')}</section>` : ''}<p class="sub">${esc(a.course.name)}. Tap a hole to open it.</p>${grid(a, true)}
+      return `${head('Scorecard', '#play', `Back to hole ${a.i + 1}`)}${o >= 0 ? `<section class="note"><p><b>Hole ${o + 1} isn’t finished.</b> Add the putts or a score, or it won’t count in this round.</p>${btn('jump', `Go to hole ${o + 1}`, 'main', `data-v="${o}"`)}${btn('finish', 'Finish without it', 'ghost wide', 'data-v="anyway"')}</section>` : ''}${q ? `<section class="note"><p><b>You didn’t mark any shots today.</b> Were you committed to every one?</p>${btn('finish', 'Yes, every shot', 'main', 'data-v="none"')}${btn('finish', 'I didn’t keep track', 'ghost wide', 'data-v="untracked"')}</section>` : ''}<p class="sub">${esc(a.course.name)}. Tap a hole to open it.</p>${grid(a, true)}
       <p class="sub">${t.played ? `${t.score} strokes, ${toPar(t.score - t.par)} through ${t.played}` : 'No holes finished yet.'}</p>
       ${t.played ? btn('finish', t.played < 18 ? `Finish with ${plural(t.played, 'hole')}` : 'Finish round', 'main') : ''}
       <p class="apart">${btn('toss', 'Throw this round away', 'danger')}</p>`;
@@ -273,8 +282,8 @@
       <section><h2>Backup</h2><p>Rounds are saved on this phone only. ${DB.set.backed ? `Last backup ${day(DB.set.backed)}.` : 'No backup yet.'}</p>${btn('backup', 'Back up to Google Drive', 'ghost wide')}${btn('restore', 'Restore from a file', 'ghost wide')}</section>
       <section><h2>During a round</h2><label class="switch"><input type="checkbox" id="awake" ${DB.set.awake ? 'checked' : ''}><span>Keep the screen on <small>Uses more battery</small></span></label>
         <label class="switch"><input type="checkbox" id="commit" ${DB.set.commit === 0 ? '' : 'checked'}><span>Ask about commitment <small>After each hole, mark any shot you hadn’t committed to</small></span></label>
-        <label class="switch"><input type="checkbox" id="gpson" ${DB.set.gps ? 'checked' : ''}><span>GPS yardage from this phone <small>Not needed with a rangefinder or GPS watch</small></span></label>
-        ${DB.set.gps ? '<p class="hint">The first time you putt on each hole, stand near the middle of the green and tap “Save it for GPS”. From then on you get yards to that spot.</p>' : ''}</section>
+        <label class="switch"><input type="checkbox" id="gpson" ${DB.set.gps ? 'checked' : ''}><span>GPS yardage from this phone <small>Fills in the yards when you’re at your ball</small></span></label>
+        ${DB.set.gps ? '<p class="hint">The first time you putt on each hole, stand near the middle of the green and tap “Save it for GPS”. After that, tap where your shot finished while you’re standing at the ball, and the yards fill in by themselves.</p>' : ''}</section>
       <section><h2>Courses</h2>${DB.courses.map(c => `<a class="row" href="#course/${esc(c.id)}"><span><b>${esc(c.name)}</b><small>${esc(c.tee)} tees${DB.set.gps ? `, ${plural(Object.keys(c.greens).length, 'green')} saved for GPS` : ''}</small></span><span>Edit</span></a>`).join('')}${btn('addcourse', 'Add a course', 'ghost wide')}</section>
       <section><h2>How it works</h2>
         <p>Strokes gained compares each shot with what a PGA Tour pro averages from the same spot. If a pro averages 2.95 strokes from where you were and 1.87 from where you finished, your one shot gained 0.08.</p>
@@ -450,8 +459,8 @@
   function draw() {
     const [name, arg] = route(), v = V[name] ? name : 'home', k = document.activeElement?.dataset?.act, kv = document.activeElement?.dataset?.v;
     app.innerHTML = V[v](arg); app.className = v;
-    const tab = v === 'round' || v === 'home' ? 'home' : v === 'course' ? 'settings' : v;
-    $('#nav').hidden = v === 'play' || v === 'card';
+    const tab = v === 'round' || v === 'card' || v === 'home' ? 'home' : v === 'course' ? 'settings' : v;
+    $('#nav').hidden = v === 'play';
     $('#nav').innerHTML = [['home', 'Home', 'M4 11l8-7 8 7v9h-5v-6H9v6H4z'], ['trends', 'Trends', 'M4 19V5M4 19h16M8 15l4-5 3 3 5-7'], ['settings', 'Settings', 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4']].map(([h, l, d]) => `<a href="#${h}" ${tab === h ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24"><path d="${d}"/></svg>${l}</a>`).join('');
     if (v === 'play' && A() && document.visibilityState === 'visible') { if (DB.set.gps) gpsOn(); awake(true); gpsLabel(); } else { gpsOff(); awake(false); }
     if (k && CSS.escape) app.querySelector(`[data-act="${k}"]${kv ? `[data-v="${CSS.escape(kv)}"]` : ''}`)?.focus({ preventScroll: true });

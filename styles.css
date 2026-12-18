@@ -53,10 +53,10 @@ nav a[aria-current]{color:var(--ink);font-weight:700}nav a[aria-current] svg{str
 /* hole entry: fixed header and footer, so the buttons never move */
 #app.play{padding:0;max-width:560px}
 .play>.play{display:flex;flex-direction:column;height:100vh;height:100dvh;padding-top:env(safe-area-inset-top)}
-.hole{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-bottom:1px solid var(--line)}
-.hole a{flex:1;text-align:center;text-decoration:none}
-.hole h1{font-size:28px;display:inline}.hole p{margin:0;font-size:15px;line-height:1.3}.hole .tot{font-weight:700;text-decoration:underline;text-underline-offset:3px}
-.round:is(button){width:52px;height:52px;min-height:52px;padding:0;display:grid;place-items:center;border-radius:50%}
+.hole{display:flex;align-items:center;justify-content:space-between;gap:2px;padding:8px 6px;border-bottom:1px solid var(--line)}
+.hole>div{flex:1;min-width:0;text-align:center}.side{display:flex;flex-direction:column;align-items:center;justify-content:center;width:46px;min-height:52px;font-size:13px;font-weight:600;text-decoration:none}.side:active{transform:scale(.96)}
+.hole h1{font-size:28px;display:inline}.hole p{margin:0;font-size:15px;line-height:1.3}.hole .tot{font-weight:700}
+.round:is(button){flex:none;width:52px;height:52px;min-height:52px;padding:0;display:grid;place-items:center;border-radius:50%}
 .body{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:10px 14px 14px}
 .body section{margin-top:12px}.body h2{font-size:22px;margin-bottom:8px}
 .play footer{display:flex;gap:10px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);min-height:73px}
@@ -129,9 +129,9 @@ form label{display:block;font-weight:600;margin-top:16px}form label input{margin
 h3{font:600 19px/1.1 var(--head);margin:20px 0 4px}
 .marks{display:grid;gap:8px}.marks button{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;font-weight:400;font-size:16px;border:2px solid transparent}
 .marks span{min-width:0}.marks b{white-space:nowrap}.marks [aria-pressed=true]{background:#fff;border-color:var(--ink)}
-.done h2{margin:10px 0 4px}.link{background:none;padding:0;text-decoration:underline;text-underline-offset:3px;font-weight:400}
+.hole .round{width:46px;height:46px;min-height:46px}.done h2{margin:10px 0 4px}.link{background:none;padding:0;text-decoration:underline;text-underline-offset:3px;font-weight:400}
 /* over the header while playing, so it never covers a shot button */
 .play~#toast{inset:calc(6px + env(safe-area-inset-top)) 8px auto;transform:translateY(-12px)}.play~#toast.show{transform:none}
 /* short phones */
-@media (max-height:700px){.num{font-size:56px}.lie{min-height:56px}.lies .lie:nth-child(n+4){min-height:48px}.hole{padding:4px 10px}.body{padding-top:8px}.body section{margin-top:8px}.play footer{padding-top:8px;min-height:68px}.play .big{font-size:60px}}
+@media (max-height:700px){.num{font-size:56px}.lie{min-height:56px}.lies .lie:nth-child(n+4){min-height:48px}.hole{padding:4px 6px}.body{padding-top:8px}.body section{margin-top:8px}.play footer{padding-top:8px;min-height:68px}.play .big{font-size:60px}}
 @media (prefers-reduced-motion:reduce){button:active,.row:active,nav a:active{transform:none}#toast{transform:none}@keyframes pop{from{opacity:.4}}}
