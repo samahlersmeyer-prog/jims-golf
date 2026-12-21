@@ -45,3 +45,9 @@ for (const [g, d] of [[82, 8.8], [85, 11.3], [80, 7.1], [73, 1.1], [92, 17.2], [
 assert.ok(Math.abs(S.yards({ lat: 41, lon: -85 }, { lat: 41.001, lon: -85 }) - 121.6) < 1);
 assert.equal(S.usual([]), null);
 console.log('All strokes gained checks pass');
+// built-in greens: 18 different ones, all on the course, and his own saved spot wins
+globalThis.window = globalThis; globalThis.localStorage = { getItem: () => null, setItem() { } };
+await import('../js/store.js');
+const spots = DB.courses[0].holes.map((_, i) => DB.green('chestnut', i)); assert.equal(new Set(spots.map(g => g.lat + ',' + g.lon)).size, 18);
+assert.ok(spots.every(g => g.lat > 41.074 && g.lat < 41.0844 && g.lon > -85.3033 && g.lon < -85.2787)); // inside the course boundary
+DB.courses[0].greens[4] = { lat: 1, lon: 2 }; assert.deepEqual(DB.green('chestnut', 4), { lat: 1, lon: 2 });

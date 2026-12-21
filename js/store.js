@@ -6,7 +6,13 @@
   const H = [13, 11, 3, 1, 17, 7, 15, 5, 9, 10, 14, 4, 12, 18, 2, 16, 8, 6];
   const chestnut = { id: 'chestnut', name: 'Chestnut Hills', tee: 'White', rating: 71.7, slope: 133, holes: P.map((par, i) => ({ par, yds: Y[i], hcp: H[i] })), greens: {} };
 
+  // Middle of each Chestnut Hills green, from OpenStreetMap (ODbL), hole numbers matched to the club's hole diagrams and satellite photos
+  const G = [[41.0804114, -85.2906080], [41.0809730, -85.2863400], [41.0794311, -85.2801295], [41.0784493, -85.2839939], [41.0768682, -85.2844355], [41.0770926, -85.2801892], [41.0762121, -85.2793797], [41.0756527, -85.2832794], [41.0760683, -85.2904326],
+    [41.0806882, -85.2940858], [41.0842017, -85.2955732], [41.0840752, -85.3021025], [41.0817636, -85.3010221], [41.0814776, -85.2970924], [41.0780652, -85.2987978], [41.0764481, -85.2971607], [41.0750339, -85.3004379], [41.0755606, -85.2951043]];
+
   const DB = {
+    // A spot he saved himself wins over the built-in one
+    green(id, i) { const c = DB.course(id); return c.greens[i] || (c.id === 'chestnut' ? { lat: G[i][0], lon: G[i][1] } : undefined); },
     // Read again whenever this tab comes back: another tab or the installed app may have saved since
     load() { DB.active = get('active', null); DB.rounds = get('rounds', []); DB.posted = get('posted', window.START || []); DB.courses = get('courses', [chestnut]); DB.set = get('set', {}); },
     // Returns false if the phone refuses the write, so the app can say so instead of losing data quietly.

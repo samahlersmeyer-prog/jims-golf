@@ -68,7 +68,7 @@
 
   /* ---------- GPS ---------- */
   const gps = { id: null, fix: null, err: '', want: null };
-  const greens = () => DB.course(A().course.id).greens;
+  const greens = () => DB.course(A().course.id).greens, green = () => DB.green(A().course.id, A().i);
   function gpsOn() {
     if (gps.id !== null) return;
     if (!navigator.geolocation) { gps.err = 'This phone has no GPS here. Use the slider.'; return; }
@@ -89,7 +89,7 @@
     setTimeout(() => { if (gps.want === w) { gps.want = null; gpsLabel(); if (!auto) toast('GPS is weak here. Try again, or use the slider.'); } }, 12000);
     gpsLabel();
   }
-  const myYards = () => SG.yards(gps.fix, greens()[A().i]);
+  const myYards = () => SG.yards(gps.fix, green());
   function gpsLabel(say) {
     const b = $('#gps'); if (!b) return;
     if (gps.err && say) toast(gps.err);
@@ -101,7 +101,7 @@
   }
   // Only fills in over the app's own guess, and only if it fits the shot (he may be logging late, from the cart)
   function autoSpot(from, p) {
-    if (!DB.set.gps || !greens()[A().i] || !'FRBT'.includes(p.l)) return;
+    if (!DB.set.gps || !green() || !'FRBT'.includes(p.l)) return;
     whenFixed(() => { const d = myYards(), went = from.d - d; if (!p.e || d < 1 || went < -20 || went > 350) return gpsLabel(); p.d = d; delete p.e; p.g = 1; DB.save('active'); buzz(20); draw(); }, true);
   }
   function saveGreen() {
@@ -147,7 +147,7 @@
   }
 
   function distance(p, k) {
-    const m = span(p), green = p.l === 'G', here = DB.set.gps && ui.edit === null && !green && k > 0 && greens()[A().i];
+    const m = span(p), green = p.l === 'G', here = DB.set.gps && ui.edit === null && !green && k > 0 && DB.green(A().course.id, A().i);
     const title = green ? 'First putt' : k === 0 ? 'Tee shot' : `Shot ${k + 1 + H().s.slice(0, k).reduce((t, x) => t + (x.p || 0), 0)} from ${FROM[p.l]}`;
     return `<section class="dist">
       <h2>${ui.edit !== null ? 'Fix: ' + (k ? LIE[p.l].toLowerCase() : 'tee') + ' distance' : title}</h2>
@@ -302,13 +302,13 @@
       <section><h2>During a round</h2><label class="switch"><input type="checkbox" id="awake" ${DB.set.awake ? 'checked' : ''}><span>Keep the screen on <small>Uses more battery</small></span></label>
         <label class="switch"><input type="checkbox" id="commit" ${DB.set.commit === 0 ? '' : 'checked'}><span>Ask about commitment <small>After each hole, mark any shot you hadn’t committed to</small></span></label>
         <label class="switch"><input type="checkbox" id="gpson" ${DB.set.gps ? 'checked' : ''}><span>GPS yardage from this phone <small>Fills in the yards when you’re at your ball</small></span></label>
-        ${DB.set.gps ? '<p class="hint">The first time you putt on each hole, stand near the middle of the green and tap “Save it for GPS”. After that, tap where your shot finished while you’re standing at the ball, and the yards fill in by themselves.</p>' : ''}</section>
-      <section><h2>Courses</h2>${DB.courses.map(c => `<a class="row" href="#course/${esc(c.id)}"><span><b>${esc(c.name)}</b><small>${esc(c.tee)} tees${DB.set.gps ? `, ${plural(Object.keys(c.greens).length, 'green')} saved for GPS` : ''}</small></span><span>Edit</span></a>`).join('')}${btn('addcourse', 'Add a course', 'ghost wide')}</section>
+        ${DB.set.gps ? '<p class="hint">Tap where your shot finished while you’re standing at the ball, and the yards to the middle of the green fill in by themselves. Chestnut Hills is ready to go. On other courses, stand mid-green on each hole once and tap “Save it for GPS”. If a yardage looks off, re-save that green the same way.</p>' : ''}</section>
+      <section><h2>Courses</h2>${DB.courses.map(c => `<a class="row" href="#course/${esc(c.id)}"><span><b>${esc(c.name)}</b><small>${esc(c.tee)} tees${DB.set.gps ? `, ${plural(c.holes.filter((_, i) => DB.green(c.id, i)).length, 'green')} ready for GPS` : ''}</small></span><span>Edit</span></a>`).join('')}${btn('addcourse', 'Add a course', 'ghost wide')}</section>
       <section><h2>How it works</h2>
         <p>Strokes gained compares each shot with what a PGA Tour pro averages from the same spot. If a pro averages 2.95 strokes from where you were and 1.87 from where you finished, your one shot gained 0.08.</p>
         <p><b>On the fringe?</b> Tap Fairway if it’s cut short, Rough if not.<br><b>Unplayable?</b> Tap “Water, OB or lost”, then “Didn’t hit it”, then where you dropped. That’s one penalty and no extra swing.</p>
         <p><b>Commitment:</b> decide on the shot, commit to it, then swing. After the hole, tap any shot where you hadn’t committed before you swung, good result or bad. No taps means you were committed to all of them.</p>
-        <p class="hint">Full swings: Mark Broadie, “Assessing Golfer Performance on the PGA TOUR.” Putting: PGA Tour averages published in Broadie’s “Every Shot Counts.” Differentials here are estimates. Your official index comes from your club.</p></section>`;
+        <p class="hint">Full swings: Mark Broadie, “Assessing Golfer Performance on the PGA TOUR.” Putting: PGA Tour averages published in Broadie’s “Every Shot Counts.” Differentials here are estimates. Your official index comes from your club. Green locations © OpenStreetMap contributors.</p></section>`;
     },
 
     course(id) {
@@ -317,7 +317,7 @@
       const f = (k, l, v, x = '') => `<label>${l}<input name="${k}" value="${esc(v ?? '')}" ${x}></label>`;
       return `${head(id === 'new' ? 'Add a course' : 'Edit course', '#settings')}<form id="cform" data-id="${esc(id)}" novalidate>
       ${f('name', 'Course name', c.name, 'autocomplete="off"')}<div class="three">${f('tee', 'Tees', c.tee, 'autocomplete="off"')}${f('rating', 'Rating', c.rating, 'inputmode="decimal"')}${f('slope', 'Slope', c.slope, 'inputmode="numeric"')}</div>
-      <table class="holes"><thead><tr><th>Hole</th><th>Par</th><th>Yards</th>${DB.set.gps ? '<th>GPS</th>' : ''}</tr></thead><tbody>${c.holes.map((h, i) => `<tr><th>${i + 1}</th><td><select name="p${i}" aria-label="Par, hole ${i + 1}">${[3, 4, 5, 6].map(p => `<option ${p === h.par ? 'selected' : ''}>${p}</option>`).join('')}</select></td><td><input name="y${i}" value="${h.yds}" inputmode="numeric" aria-label="Yards, hole ${i + 1}"></td>${DB.set.gps ? `<td>${c.greens[i] ? btn('forget', 'Clear', 'mini', `data-v="${i}" aria-label="Clear saved green ${i + 1}"`) : '<small>Not saved</small>'}</td>` : ''}</tr>`).join('')}</tbody></table>
+      <table class="holes"><thead><tr><th>Hole</th><th>Par</th><th>Yards</th>${DB.set.gps ? '<th>GPS</th>' : ''}</tr></thead><tbody>${c.holes.map((h, i) => `<tr><th>${i + 1}</th><td><select name="p${i}" aria-label="Par, hole ${i + 1}">${[3, 4, 5, 6].map(p => `<option ${p === h.par ? 'selected' : ''}>${p}</option>`).join('')}</select></td><td><input name="y${i}" value="${h.yds}" inputmode="numeric" aria-label="Yards, hole ${i + 1}"></td>${DB.set.gps ? `<td>${c.greens[i] ? btn('forget', 'Clear', 'mini', `data-v="${i}" aria-label="Clear saved green ${i + 1}"`) : `<small>${DB.green(c.id, i) ? 'Built in' : 'Not saved'}</small>`}</td>` : ''}</tr>`).join('')}</tbody></table>
       <p id="ferr" class="err" role="alert"></p><button class="main">Save course</button></form>${id !== 'new' && DB.courses.length > 1 ? `<p class="apart">${btn('delcourse', 'Delete course', 'danger', `data-v="${esc(id)}"`)}</p>` : ''}`;
     },
   };
@@ -329,7 +329,7 @@
     const usual = before.length >= 3 ? before.reduce((a, x) => a + x.lapses, 0) / holes * t.det : null, xs = t.shots.filter(x => x.x);
     return `<section><h2>Commitment</h2><p class="say">${xs.length ? `${plural(xs.length, 'shot')} you hadn’t committed to.` : 'You committed to every shot.'}${usual !== null ? ` Your usual is about ${Math.round(usual)}.` : ''}</p>${xs.length ? `<table>${xs.map(x => `<tr><th>Hole ${x.hole}</th><td>${what(x)}</td></tr>`).join('')}</table>` : ''}</section>`;
   }
-  const greenBtn = () => { if (!DB.set.gps) return ''; const has = greens()[A().i], l = has ? 'Re-save this green’s GPS spot' : 'Standing mid-green? Save it for GPS'; return btn('savegreen', l, 'gps' + (has ? ' quiet' : ''), `id="gps" data-label="${l}"`); };
+  const greenBtn = () => { if (!DB.set.gps) return ''; const has = green(), l = has ? 'Re-save this green’s GPS spot' : 'Standing mid-green? Save it for GPS'; return btn('savegreen', l, 'gps' + (has ? ' quiet' : ''), `id="gps" data-label="${l}"`); };
   function past20() { // what the club scores can say on their own: no shots were recorded for these
     const c = DB.course(DB.set.course), xs = DB.posted.filter(p => p.course === c.name).map(p => p.score); if (xs.length < 3) return '';
     const avg = xs.reduce((a, b) => a + b, 0) / xs.length;

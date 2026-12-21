@@ -15,6 +15,7 @@ Static files: no server, no account, works with no signal. Rounds stay on the ph
 - A hole is `{y?, s:[{l, d, e?, p?}], pt?, so?}`. Each `s` entry is where a shot finished: `l` F/R/B/T/G/H (or `tee` after OB), `d` yards left (feet on the green), `e` the app's guess, `p` penalty. `pt` is putts, `so` is score only. `pen` is a penalty being entered (2 = unplayable). `x` on a shot and `px` on the putts mean he hadn't committed before swinging; a round's `cm` is 1 if he tracked that.
 - Commitment comes from "Every Shot Must Have a Purpose" (Nilsson and Marriott). He marks it after the result, so show it as a habit and never as the cause of lost strokes.
 - GPS is off by default: Jim carries a rangefinder and a GPS watch (neither can feed this app). Switched on, it fills in yards when he logs a shot at his ball, only over the app's own guess (`e`), and marks it `g`.
+- Chestnut Hills greens are built in (`G` in `store.js`, from OpenStreetMap, ODbL; keep the credit in Settings). A spot he saves himself overrides one.
 - "Around the green" is 50 yards or less to the middle of the green, about 30 from its edge.
 
 ## Left out of version 1
